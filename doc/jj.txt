@@ -159,6 +159,10 @@ s                       Enter standard squash mode for the revison(s) under curs
 is                      Enter interactive squash mode for the revision(s) under cursor
 
 <SHIFT-S>               Immediately squash the revision under cursor into its parent
+                        Keeps the destination description or combines the
+                        descriptions, depending on your configuration
+
+gs                      Same as <SHIFT-S> with the opposite description behaviour
 
 <SHIFT-I> <SHIFT-S>     Interactively squash the revision under the cursor into its parent
 
@@ -184,6 +188,18 @@ Squash maps ~
 <CR>                    Squash into the revision under cursor
 
 <SHIFT-CR>              Squash into the revision under cursor ignoring immutability
+
+m                       Same as <CR> with the opposite description behaviour
+                        (`cmd.squash.description_mode` is "destination" by
+                        default: keep the destination description. "combine"
+                        opens the description editor when more than one
+                        revision has a description: write it to squash, close
+                        it without writing to cancel. In interactive squash
+                        mode it opens after the squash, for the revisions
+                        squashed entirely: closing it keeps the destination
+                        description)
+
+<SHIFT-M>               Same as <SHIFT-CR> with the opposite description behaviour
 
 <CTRL-C>
 <ESC>                   Exit squash mode without making changes

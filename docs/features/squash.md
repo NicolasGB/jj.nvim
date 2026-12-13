@@ -11,7 +11,7 @@ Squash moves the changes of one or more revisions into another revision. In the 
 3. Move the cursor to the destination revision. It is highlighted as the target, and the highlight follows the cursor.
 4. Press `<CR>` to squash the selected revision into the target, or `<Esc>` / `<C-c>` to cancel.
 
-The plugin runs `jj squash -f <selected> -t <target> -u`. The `-u` flag keeps the description of the destination, so the message of the squashed revision is dropped. When the command succeeds, the log is refreshed.
+The plugin runs `jj squash -f <selected> -t <target>`. By default the description of the destination is kept and the descriptions of the squashed revisions are dropped. You can change this, see [Keep or combine descriptions](#keep-or-combine-descriptions). When the command succeeds, the log is refreshed.
 
 Press `<S-CR>` instead of `<CR>` to squash into an immutable destination. This adds `--ignore-immutable`. See [Concepts](../guide/concepts#the-shift-convention) if your terminal does not send `<S-CR>`.
 
@@ -23,6 +23,8 @@ Select a range of revisions in visual mode (`V`), then press `s`. All the select
 
 Press `is` instead of `s` to start an interactive squash. Move to the destination and press `<CR>` (or `<S-CR>`) as usual. The plugin then runs `jj squash --interactive` in a floating terminal, where you pick the files or hunks to move with jj's diff editor. When you confirm, the log is refreshed. If you quit the editor, nothing changes and the squash mode ends.
 
+When descriptions are combined (see below), the description editor can open once you confirmed the diff editor. Descriptions are only combined for the revisions you squashed entirely, since those are abandoned: a revision you moved only part of keeps its own description, and nothing is asked. At that point the squash is already done, so closing the editor without writing keeps the description of the destination as it is.
+
 ### Quick squash
 
 When the destination is simply the parent, skip the mode:
@@ -30,7 +32,30 @@ When the destination is simply the parent, skip the mode:
 - `<S-s>` squashes the revision under the cursor into its parent. It asks for confirmation first, which you can turn off in [Configuration](#configuration).
 - `<S-i><S-s>` does the same through `jj squash --interactive` in a floating terminal, with no extra confirmation.
 
-Both run `jj squash -r <rev> -u --ignore-immutable`: the parent's description is kept, and immutability is always ignored, so be careful when the cursor is on a revision that is already pushed.
+Both run `jj squash -r <rev> --ignore-immutable`. By default the parent's description is kept. Immutability is always ignored, so be careful when the cursor is on a revision that is already pushed.
+
+- `gs` is a quick squash into the parent with the opposite description behaviour, see below. It asks for confirmation like `<S-s>`, before the description editor opens.
+
+### Keep or combine descriptions
+
+When revisions are squashed, jj has to decide what happens to their descriptions. The plugin supports two behaviours.
+
+**Keep the destination description** (the default). Only the description of the destination is kept. The descriptions of the squashed revisions are dropped. Nothing is ever asked. If the destination has an empty description, the result has an empty description too, even when the squashed revision had one.
+
+**Combine descriptions.** The descriptions of the squashed revisions and of the destination are combined, using the plugin's own description editor when there is a choice to make:
+
+- If only one of the involved revisions has a description, it is kept without asking. Squashing a described revision into a destination with an empty description keeps the description of the source.
+- If more than one of them has a description, the description editor opens, the same one as [describe](./describe). It is pre-filled with the description of the destination, then the ones of the squashed revisions. Edit the result and write the buffer (`:w`) to run the squash. Close the editor without writing to cancel the squash. Lines starting with `JJ:` are removed. jj never opens its own editor.
+
+The default behaviour is set in [Configuration](#configuration). It applies to squash mode, interactive squash mode and the quick squash keys.
+
+Every squash key has an alternative that does the opposite of what is configured, for that one squash only:
+
+- In squash mode, press `m` instead of `<CR>`, or `<S-m>` instead of `<S-CR>` (which also ignores immutability).
+- In the log buffer, press `gs` instead of `<S-s>`.
+- Quick interactive squash also has an opposite variant, but it has no key by default. You can bind one in [Configuration](#configuration).
+
+So with the default configuration, `m` and `gs` combine the descriptions. If you configured jj.nvim to combine, they keep the destination description instead. The descriptions shown by which-key (`g?`) tell which behaviour each key has with your configuration.
 
 ## Keymaps
 
@@ -41,6 +66,7 @@ In the log buffer:
 | `s` | Start squash mode (normal and visual) |
 | `is` | Start interactive squash mode (normal and visual) |
 | `<S-s>` | Quick squash into the parent |
+| `gs` | Quick squash into the parent, with the opposite description behaviour |
 | `<S-i><S-s>` | Quick interactive squash into the parent |
 
 Inside squash mode (also used by interactive squash):
@@ -49,6 +75,8 @@ Inside squash mode (also used by interactive squash):
 | --- | --- |
 | `<CR>` | Squash into the revision under the cursor |
 | `<S-CR>` | Same, ignoring immutability |
+| `m` | Same as `<CR>`, with the opposite description behaviour |
+| `<S-m>` | Same as `<S-CR>`, with the opposite description behaviour |
 | `<Esc>`, `<C-c>` | Leave squash mode |
 
 To remap these keys, see [Keymaps](../config/keymaps#squash-mode).
@@ -75,15 +103,24 @@ require("jj").setup({
   cmd = {
     -- Ask before quick squash (and other immediate destructive keymaps).
     confirm_destructive_actions = true,
+    squash = {
+      -- "destination": keep the description of the destination (jj squash -u).
+      -- "combine": combine the descriptions, in the description editor when several exist.
+      description_mode = "destination",
+    },
     keymaps = {
       log = {
         squash = "s",
         squash_interactive = "is",
         quick_squash = "<S-s>",
         quick_interactive_squash = "<S-i><S-s>",
+        quick_squash_alt = "gs", -- quick squash with the opposite description behaviour
+        -- quick_interactive_squash_alt = nil, -- unbound by default, set a key to use it
         squash_mode = {
           into = "<CR>",
           into_immutable = "<S-CR>",
+          into_alt = "m", -- like into, with the opposite description behaviour
+          into_immutable_alt = "<S-m>", -- like into_immutable, with the opposite behaviour
           exit_mode = { "<Esc>", "<C-c>" },
         },
       },

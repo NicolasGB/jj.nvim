@@ -115,6 +115,10 @@ require("jj").setup({
       prefix = "", -- text pre-filled in the "bookmark name" prompts
     },
 
+    squash = {
+      description_mode = "destination", -- "destination" (keep the destination description) | "combine"
+    },
+
     -- Every value is a key, or a list of keys. false disables a keymap. See the Keymaps page.
     keymaps = {
       log = {
@@ -150,10 +154,14 @@ require("jj").setup({
         squash_mode = {
           into = "<CR>",
           into_immutable = "<S-CR>",
+          into_alt = "m",
+          into_immutable_alt = "<S-m>",
           exit_mode = { "<Esc>", "<C-c>" },
         },
         quick_squash = "<S-s>",
+        quick_squash_alt = "gs",
         quick_interactive_squash = "<S-i><S-s>",
+        quick_interactive_squash_alt = nil, -- unbound by default
         duplicate = "<C-y>",
         duplicate_mode = {
           onto = { "<CR>", "o" },
@@ -365,7 +373,7 @@ Type `boolean`, default `true`. When `true`, a keymap that destroys work immedia
 ...?" with a `vim.ui.select()` prompt (`Yes` or `No`). It covers:
 
 - `abandon` (`a`) in the log buffer.
-- `quick_squash` (`<S-s>`) in the log buffer. The interactive `quick_interactive_squash` is not asked: you review
+- `quick_squash` (`<S-s>`) and `quick_squash_alt` (`gs`) in the log buffer, before the description editor opens when there are descriptions to combine. The interactive `quick_interactive_squash` and `quick_interactive_squash_alt` are not asked: you review
   the changes in jj's own UI.
 - `restore_file` (`<S-x>`) in the status buffer.
 - `:J abandon`, with or without revisions.
@@ -375,6 +383,23 @@ Other commands you type are never confirmed.
 ```lua
 require("jj").setup({
   cmd = { confirm_destructive_actions = false },
+})
+```
+
+### `squash.description_mode`
+
+Type `"destination"` or `"combine"`, default `"destination"`. It sets what happens to the descriptions when you squash from the log buffer (squash mode, interactive squash mode, quick squash and quick interactive squash). It does not change `:J squash`.
+
+| Value | Behaviour |
+| --- | --- |
+| `"destination"` | Passes `-u` to `jj squash`. Only the description of the destination is kept, the descriptions of the squashed revisions are dropped. |
+| `"combine"` | Does not pass `-u`. If more than one of the involved revisions (the squashed ones and the destination) has a description, the description editor of [`describe.editor`](#describe-editor) opens, pre-filled with every description: write it to squash with that message (`jj squash -m`), close it without writing to cancel. If only one has a description, it is kept without asking. For interactive squashes, the editor opens after the squash, only for the revisions that were squashed entirely: writing sets the description of the destination, closing without writing keeps it as it is. |
+
+The `_alt` squash keys (`m`, `<S-m>`, `gs` and the optional `quick_interactive_squash_alt`) do the opposite of this option for one squash. See [Keymaps](./keymaps#squash-mode) and [Squash](../features/squash#keep-or-combine-descriptions).
+
+```lua
+require("jj").setup({
+  cmd = { squash = { description_mode = "combine" } },
 })
 ```
 
