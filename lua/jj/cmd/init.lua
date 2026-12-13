@@ -1386,7 +1386,12 @@ function M.j(args)
 			if #remaining_args == 0 then
 				M.edit()
 			else
-				terminal.run(cmd)
+				runner.execute_async(vim.list_extend({ "jj", "edit" }, remaining_args), function()
+					utils.reload_changed_file_buffers()
+					if terminal.is_log_buffer_open() then
+						M.log({})
+					end
+				end, "Error editing change")
 			end
 		end,
 		new = function()
@@ -1511,7 +1516,7 @@ function M.j(args)
 			elseif remaining_args[1] == "track" or remaining_args[1] == "t" then
 				M.bookmark_track()
 			else
-				terminal.run(cmd)
+				terminal.run(vim.list_extend({ "jj" }, cmd))
 			end
 		end,
 		annotate = function()
