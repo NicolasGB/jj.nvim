@@ -1753,9 +1753,8 @@ function M.transition_mode(target_mode)
 	vim.b.jj_mode = target_mode
 end
 
---- Handle special mode exit
---- @param mode "Rebase"|"Squash"|"Duplicate" The mode that is being exited, used for notification message
-function M.exit_special_mode(mode)
+--- Leave a special mode without notifying (used after the action completed)
+function M.reset_special_mode()
 	-- Clear stored revsets
 	vim.b.jj_rebase_revsets = nil
 	vim.b.jj_squash_revsets = nil
@@ -1766,6 +1765,12 @@ function M.exit_special_mode(mode)
 	local buf = terminal.state.buf or 0
 	vim.api.nvim_buf_clear_namespace(buf, log_selected_ns_id, 0, -1)
 	vim.api.nvim_buf_clear_namespace(buf, log_special_mode_target_ns_id, 0, -1)
+end
+
+--- Handle special mode cancellation
+--- @param mode "Rebase"|"Squash"|"Duplicate" The mode that is being exited, used for notification message
+function M.exit_special_mode(mode)
+	M.reset_special_mode()
 
 	utils.notify(string.format("%s `canceled`", mode), vim.log.levels.INFO, 500)
 end
@@ -1810,7 +1815,7 @@ function M.handle_rebase_execute(mode, ignore_immut)
 			vim.log.levels.INFO
 		)
 
-		M.exit_special_mode("Rebase")
+		M.reset_special_mode()
 		-- Refresh log
 		M.log({})
 	end, "Error during rebase.")
@@ -1859,7 +1864,7 @@ function M.handle_squash_execute(mode, ignore_immut, interactive)
 					vim.b.jj_squash_revsets = nil
 
 					-- Clear all highlighting before transitioning
-					M.exit_special_mode("Squash")
+					M.reset_special_mode()
 					vim.schedule(function()
 						-- Refresh log
 						M.log({})
@@ -1894,7 +1899,7 @@ function M.handle_squash_execute(mode, ignore_immut, interactive)
 			vim.api.nvim_buf_clear_namespace(buf, log_selected_ns_id, 0, -1)
 			vim.api.nvim_buf_clear_namespace(buf, log_special_mode_target_ns_id, 0, -1)
 
-			M.exit_special_mode("Squash")
+			M.reset_special_mode()
 			-- Refresh log
 			M.log({})
 		end, "Error during squashing.")
@@ -1934,7 +1939,7 @@ function M.handle_duplicate_execute(mode, ignore_immut)
 			vim.log.levels.INFO
 		)
 
-		M.exit_special_mode("Duplicate")
+		M.reset_special_mode()
 		-- Refresh log
 		M.log({})
 	end, "Error during duplication.")
