@@ -993,7 +993,7 @@ function M.commit(description)
 	local should_refresh = terminal.is_log_buffer_open()
 
 	if description and description ~= "" then
-		local cmd = { "jj", "commit", "--message", description }
+		local cmd = { "jj", "commit", "--message=" .. description }
 		runner.execute_async(cmd, function()
 			utils.notify("Committed.", vim.log.levels.INFO)
 			if should_refresh then
@@ -1010,7 +1010,7 @@ function M.commit(description)
 		M.status()
 		vim.ui.input({ prompt = "Description: ", default = "" }, function(input)
 			if input and not input:match("^%s*$") then
-				local cmd = { "jj", "commit", "--message", input }
+				local cmd = { "jj", "commit", "--message=" .. input }
 				runner.execute_async(cmd, function()
 					utils.notify("Committed.", vim.log.levels.INFO)
 					if should_refresh then
@@ -1053,7 +1053,7 @@ function M.commit(description)
 			utils.notify("Description cannot be empty", vim.log.levels.ERROR)
 			return
 		end
-		local cmd = { "jj", "commit", "--message", trimmed_description }
+		local cmd = { "jj", "commit", "--message=" .. trimmed_description }
 		runner.execute_async(cmd, function()
 			utils.notify("Committed.", vim.log.levels.INFO)
 			if should_refresh then
