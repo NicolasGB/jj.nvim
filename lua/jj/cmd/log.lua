@@ -1311,6 +1311,7 @@ end
 function M.handle_log_quick_squash(interactive, alt)
 	local revset = get_revset()
 	if not revset or revset == "" then
+		utils.notify("Put the cursor on a revision to squash.", vim.log.levels.WARN)
 		return
 	end
 
@@ -1390,6 +1391,7 @@ function M.handle_log_quick_squash(interactive, alt)
 			-- Keep jj quiet, the descriptions are combined once we know what was squashed
 			table.insert(cmd, "-u")
 			op_before = combine_after and utils.current_operation_id() or nil
+			warn_no_operation_id(combine_after, op_before)
 		end
 		run_in_terminal()
 		return
@@ -2230,8 +2232,14 @@ end
 function M.handle_squash_execute(mode, ignore_immut, interactive, alt)
 	-- Get all revsets in the format "xx xy xz"
 	local revsets = vim.b.jj_squash_revsets
+	if not revsets or revsets == "" then
+		utils.notify("Nothing selected to squash.", vim.log.levels.ERROR)
+		M.reset_special_mode()
+		return
+	end
 	local destination_revset = get_revset()
 	if not destination_revset or destination_revset == "" then
+		utils.notify("Put the cursor on a revision to squash into.", vim.log.levels.WARN)
 		return
 	end
 
@@ -2289,6 +2297,7 @@ function M.handle_squash_execute(mode, ignore_immut, interactive, alt)
 			-- Keep jj quiet, the descriptions are combined once we know what was squashed
 			table.insert(cmd, "-u")
 			op_before = combine_after and utils.current_operation_id() or nil
+			warn_no_operation_id(combine_after, op_before)
 		end
 		terminal.run_floating(cmd, nil, {
 			title = " JJ Squash ",
