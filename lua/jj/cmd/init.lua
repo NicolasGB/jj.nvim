@@ -63,6 +63,10 @@ local resolve_module = require("jj.cmd.resolve")
 --- @field change_revset? string|string[]
 --- @field duplicate? string|string[]
 --- @field duplicate_mode? jj.cmd.duplicate.keymaps
+--- @field split? string|string[]
+--- @field resolve? string|string[]
+--- @field select_next_revision? string|string[]
+--- @field select_prev_revision? string|string[]
 
 --- @class jj.cmd.rebase.keymaps
 --- @field onto? string|string[]

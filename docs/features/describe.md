@@ -52,7 +52,7 @@ In normal mode inside the editor, `q` and `<C-c>` close it without saving what y
 
 ## Insert mode on open
 
-By default the editor opens in normal mode. You can have it start in insert mode when the description is empty, see [Configuration](#configuration). A change that already has a description still opens in normal mode.
+By default the editor starts in insert mode when the description is empty, so you can type right away. A change that already has a description opens in normal mode. To always open in normal mode, turn this off, see [Configuration](#configuration).
 
 ## Editor window
 
@@ -97,7 +97,7 @@ To remap these keys, see [Keymaps](../config/keymaps#describe-editor).
 ```lua
 require("jj").setup({
   editor = {
-    auto_insert = false, -- start in insert mode when the description is empty
+    auto_insert = true, -- start in insert mode when the description is empty
     window = {
       type = "hsplit",
       split_size = 0.5,
