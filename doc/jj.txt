@@ -36,7 +36,22 @@ COMMANDS                                        *jj-commands*
 :J edit                 Edit a change
 
                                                 *:J_squash*
-:J squash               Squash the current diff to its parent or interactive squash mode from the log buffer
+:J squash [options]     Squash @ into its parent, or as the options say. jj never
+                        opens its own editor. Options:
+                        -r, --revision {rev}     squash {rev} into its parent
+                        -f, --from {revset}      revisions to squash (repeatable)
+                        -t, --into, --to {rev}   destination
+                        -i, --interactive        pick changes in a floating terminal
+                        --ignore-immutable       allow immutable revisions
+                        --combine                combine the descriptions
+                        -u, --use-destination-message
+                                                 keep the destination description
+                        -m, --message {text}     use this description, nothing is asked
+                        Without --combine and -u the default behaviour applies.
+                        Conflicting options are reported and nothing is run.
+                        From Lua: require("jj.cmd").squash({opts}) with the keys
+                        revision, from, into, interactive, combine, message and
+                        ignore_immutable.
 
                                                 *:J_split*
 :J split                Split a change interactively in a floating terminal

@@ -84,17 +84,59 @@ To remap these keys, see [Keymaps](../config/keymaps#squash-mode).
 ## Command
 
 ```vim
-:J squash
+:J squash [options]
 ```
 
-`:J squash` runs a plain `jj squash`: it squashes the working copy into its parent and refreshes the log if it is open. It does not take arguments, use the log buffer for anything else.
+With no options, `:J squash` squashes the working copy (`@`) into its parent, like jj, and refreshes the log if it is open. The descriptions follow the default behaviour, see [Keep or combine descriptions](#keep-or-combine-descriptions) and [Configuration](#configuration). jj never opens its own editor: when a description has to be chosen, the plugin's description editor opens, or nothing is asked.
+
+| Option | Effect |
+| --- | --- |
+| `-r`, `--revision <rev>` | Squash the revision into its parent. Cannot be used with `-f` or `-t`. |
+| `-f`, `--from <revset>` | Revisions to squash, default `@`. Can be repeated. |
+| `-t`, `--into`, `--to <rev>` | Destination, default `@`. |
+| `-i`, `--interactive` | Pick the changes to move in a floating terminal. |
+| `--ignore-immutable` | Allow squashing into or from an immutable revision. |
+| `--combine` | Combine the descriptions for this squash. |
+| `-u`, `--use-destination-message` | Keep the description of the destination for this squash. |
+| `-m`, `--message <text>` | Use this description. Nothing is asked. Quote it if it has spaces. |
+
+The long options also accept the `--option=value` form. Without `--combine` or `-u`, the default behaviour applies. `--combine` is the only option that jj does not have.
+
+Conflicting options (for example `-m` with `--combine`, `-u` or `-i`, or `--combine` with `-u`), unknown options, filesets and missing values show an error and nothing is run.
+
+```vim
+:J squash
+:J squash --combine
+:J squash -f abc -t xyz -u
+:J squash -r abc --ignore-immutable
+:J squash -m "fix: handle empty input"
+:J squash -i
+```
 
 ## Lua API
 
 ```lua
 -- Same as :J squash
 require("jj.cmd").squash()
+
+-- Squash two revisions into a third, combining the descriptions
+require("jj.cmd").squash({ from = "abc", into = "xyz", combine = true })
+
+-- Squash abc into its parent with a given description
+require("jj.cmd").squash({ revision = "abc", message = "fix: handle empty input" })
 ```
+
+The options table is optional and goes through the same flow as the log buffer and `:J squash`. The log is refreshed only if it was open.
+
+| Option | Effect |
+| --- | --- |
+| `revision` | Squash this revset into its parent. Cannot be used with `from` or `into`. |
+| `from` | Revset to squash, default `@`. |
+| `into` | Destination, default `@`. |
+| `interactive` | Pick the changes in a floating terminal. |
+| `combine` | `true` combines the descriptions, `false` keeps the destination's, unset uses the default behaviour. |
+| `message` | Description of the result. Nothing is asked. It takes precedence over `combine`. |
+| `ignore_immutable` | Allow immutable revisions. |
 
 ## Configuration
 

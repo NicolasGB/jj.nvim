@@ -274,7 +274,7 @@ so interactive jj commands that wait for input do not work there. Close the buff
 ```vim
 :J show @-
 :J git remote list
-:J squash
+:J file list
 :J b list
 :J tug
 ```
