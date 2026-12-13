@@ -995,9 +995,12 @@ function M.get_unique_remote_bookmark_name(revset, remote_name)
 end
 
 --- Extract the description from the describe text
---- @param lines string[] The lines of a described change
+--- @param lines string[]|nil The lines of a described change
 --- @return string|nil
 function M.extract_description_from_describe(lines)
+	if not lines then
+		return
+	end
 	local final_lines = {}
 	for _, line in ipairs(lines) do
 		if not line:match("^JJ:") then

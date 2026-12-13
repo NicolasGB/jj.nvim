@@ -720,6 +720,12 @@ run_test("parse_resolve_args: errors on missing -r/--revision value", function()
 	assert_equals("Missing value for --revision/-r", err)
 end)
 
+run_test("extract_description_from_describe: nil lines yield nil", function()
+	assert_is_nil(utils.extract_description_from_describe(nil))
+	assert_is_nil(utils.extract_description_from_describe({ "JJ: comment", "" }))
+	assert_equals("hello", utils.extract_description_from_describe({ "hello", "JJ: comment" }))
+end)
+
 local resolve = require("jj.cmd.resolve")
 
 run_test("resolve: passes jj-quoted argv for external execution", function()
