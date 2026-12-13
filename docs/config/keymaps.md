@@ -88,7 +88,7 @@ under the cursor, or your visual selection) are highlighted, and the revision un
 is highlighted as the destination. The colors are set in [`highlights`](./index#highlights). Move the cursor to choose the destination, then press one
 of the keys below.
 
-While a mode is active, the log keymaps are **replaced** by the mode's keymaps: keys such as `d`, `n` or `q` do nothing
+While a mode is active, the log keymaps are **replaced** by the mode's keymaps, except `gj` and `gk`, which still move the cursor: keys such as `d`, `n` or `q` do nothing
 until you leave the mode, by choosing a destination or with `exit_mode`.
 
 ### Rebase mode

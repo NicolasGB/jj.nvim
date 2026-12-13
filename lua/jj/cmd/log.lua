@@ -1560,6 +1560,25 @@ function M.log_keymaps()
 	return apply_nowait_to_unique_keymaps(merged_keymaps)
 end
 
+--- Revision selection keymaps, shared by the special modes so the destination can be moved
+--- @return jj.core.buffer.keymap[]
+local function select_revision_keymaps()
+	local cmd = require("jj.cmd")
+
+	return cmd.resolve_keymaps_from_specs(cmd.config.keymaps.log or {}, {
+		select_next_revision = {
+			desc = "Move cursor to the next revision",
+			handler = M.handle_log_select_next_revision,
+			modes = { "n", "v" },
+		},
+		select_prev_revision = {
+			desc = "Move cursor to the previous revision",
+			handler = M.handle_log_select_prev_revision,
+			modes = { "n", "v" },
+		},
+	})
+end
+
 --- Rebase mode keymaps
 --- @return jj.core.buffer.keymap[]
 function M.rebase_keymaps()
@@ -1612,7 +1631,9 @@ function M.rebase_keymaps()
 		},
 	}
 
-	return apply_nowait_to_unique_keymaps(cmd.resolve_keymaps_from_specs(keymaps, spec))
+	return apply_nowait_to_unique_keymaps(
+		cmd.merge_keymaps(cmd.resolve_keymaps_from_specs(keymaps, spec), select_revision_keymaps())
+	)
 end
 
 --- Squash mode keymaps
@@ -1644,7 +1665,9 @@ function M.squash_keymaps(interactive)
 		},
 	}
 
-	return apply_nowait_to_unique_keymaps(cmd.resolve_keymaps_from_specs(keymaps, spec))
+	return apply_nowait_to_unique_keymaps(
+		cmd.merge_keymaps(cmd.resolve_keymaps_from_specs(keymaps, spec), select_revision_keymaps())
+	)
 end
 
 --- Duplicate mode keymaps
@@ -1700,7 +1723,9 @@ function M.duplicate_keymaps()
 		},
 	}
 
-	return apply_nowait_to_unique_keymaps(cmd.resolve_keymaps_from_specs(keymaps, spec))
+	return apply_nowait_to_unique_keymaps(
+		cmd.merge_keymaps(cmd.resolve_keymaps_from_specs(keymaps, spec), select_revision_keymaps())
+	)
 end
 
 --- Get keymaps for a specific mode
