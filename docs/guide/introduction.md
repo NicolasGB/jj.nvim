@@ -37,3 +37,5 @@ request for it. Once you know the log buffer, you know most of `jj.nvim`.
 ## Where to go next
 
 - [Installation](./installation): install the plugin and call `setup()`.
+- [Quick start](./quick-start): a five-minute tour of the core loop.
+- [Concepts](./concepts): the mental model behind the plugin.

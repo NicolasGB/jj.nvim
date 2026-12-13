@@ -9,7 +9,7 @@ Optional plugins unlock extra features:
 
 | Plugin | What it adds |
 | --- | --- |
-| [snacks.nvim](https://github.com/folke/snacks.nvim) | Fuzzy pickers with live previews. Without it, pickers fall back to `vim.ui.select()`. |
+| [snacks.nvim](https://github.com/folke/snacks.nvim) | Fuzzy pickers with live previews. Without it, pickers use `vim.ui.select()` (see [Pickers](../features/pickers)). |
 | [diffview.nvim](https://github.com/sindrets/diffview.nvim) | The `diffview` diff backend. |
 | [codediff.nvim](https://github.com/esmuellert/codediff.nvim) | The `codediff` diff backend. |
 
@@ -38,8 +38,7 @@ require("jj").setup({})
 :::
 
 ::: tip Calling `setup()` is required
-`setup()` registers the `:J`, `:Jdiff`, `:Jbrowse` and `:Jread`/`:Jedit` commands. Without it, the
-plugin does nothing. An empty table uses the default configuration.
+`setup()` registers the `:J…` commands. Without it, the plugin does nothing. An empty table uses the default configuration.
 :::
 
 ## Check that it works
