@@ -419,7 +419,7 @@ A list of ways to resolve conflicts. Each entry is a table:
 
 The strategies are used wherever `jj.nvim` resolves a conflict for you: the `resolve` key of the log buffer and the
 conflict picker. With no strategy, jj's default interactive resolve runs. With one strategy, it runs without a prompt. With
-several, you choose one with `vim.ui.select()`. The `:J resolve` command ignores the list and takes its own flags.
+several, you choose one with `vim.ui.select()`. The `:J resolve` command uses the list too, unless you pass `--tool`, which takes precedence; its `-r` and filesets still apply.
 
 ```lua
 require("jj").setup({

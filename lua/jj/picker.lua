@@ -55,36 +55,10 @@ local function resolve_conflict(item, on_exit)
 		return
 	end
 
-	local strategies = require("jj.cmd").config.resolve_strategies or nil
-	if strategies and #strategies > 1 then
-		vim.ui.select(strategies, {
-			prompt = "Select a strategy to resolve the conflict",
-			format_item = function(choice)
-				return choice.name
-			end,
-		}, function(choice)
-			if not choice then
-				return
-			end
-
-			require("jj.cmd").resolve({
-				rev = item.rev,
-				args = choice.args,
-				external = choice.external,
-				on_exit = on_exit,
-			})
-		end)
-	elseif strategies and #strategies == 1 then
-		local choice = strategies[1]
-		require("jj.cmd").resolve({
-			rev = item.rev,
-			args = choice.args,
-			external = choice.external,
-			on_exit = on_exit,
-		})
-	else
-		require("jj.cmd.resolve").resolve({ rev = item.rev, on_exit = on_exit })
-	end
+	require("jj.cmd.resolve").resolve_with_strategies(
+		{ rev = item.rev, on_exit = on_exit },
+		"Select a strategy to resolve the conflict"
+	)
 end
 
 M.resolve_conflict = resolve_conflict

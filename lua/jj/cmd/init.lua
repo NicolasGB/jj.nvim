@@ -1575,7 +1575,12 @@ function M.j(args)
 				utils.notify(err, vim.log.levels.ERROR)
 				return
 			end
-			require("jj.cmd.resolve").resolve(opts)
+			-- An explicit --tool wins over the configured strategies
+			if vim.tbl_contains(opts.args or {}, "--tool") then
+				require("jj.cmd.resolve").resolve(opts)
+			else
+				require("jj.cmd.resolve").resolve_with_strategies(opts)
+			end
 		end,
 	}
 
