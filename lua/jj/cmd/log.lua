@@ -1746,11 +1746,24 @@ function M.get_keymaps_for_mode(mode)
 	return {}
 end
 
+--- The buffer whose `vim.b` holds the special mode state (`jj_mode` and the selected
+--- revsets): the log buffer, not the current one. They differ in callbacks such as a
+--- terminal's on_exit, which runs while the floating terminal is the current buffer.
+--- @return integer buf
+local function mode_buf()
+	local buf = terminal.state.buf
+	if buf and vim.api.nvim_buf_is_valid(buf) then
+		return buf
+	end
+	return vim.api.nvim_get_current_buf()
+end
+
 --- Transition between buffer modes by swapping keymaps
 --- @param target_mode "normal"|"rebase"|"squash"|"squash_interactive"|"duplicate" Target mode name (e.g., "normal", "rebase")
 function M.transition_mode(target_mode)
+	local buf = mode_buf()
 	-- Get the mode keymaps
-	if target_mode == vim.b.jj_mode then
+	if target_mode == vim.b[buf].jj_mode then
 		return
 	end
 
@@ -1770,24 +1783,23 @@ function M.transition_mode(target_mode)
 		vim.api.nvim_del_autocmd(special_mode_autocmd_id)
 		special_mode_autocmd_id = nil
 		-- Clear target highlight
-		local buf = terminal.state.buf or 0
-		vim.api.nvim_buf_clear_namespace(buf, log_special_mode_target_ns_id, 0, -1)
+		vim.api.nvim_buf_clear_namespace(terminal.state.buf or 0, log_special_mode_target_ns_id, 0, -1)
 	end
 
 	-- Update buffer mode state
-	vim.b.jj_mode = target_mode
+	vim.b[buf].jj_mode = target_mode
 end
 
 --- Leave a special mode without notifying (used after the action completed)
 function M.reset_special_mode()
 	-- Clear stored revsets
-	vim.b.jj_rebase_revsets = nil
-	vim.b.jj_squash_revsets = nil
-	vim.b.jj_duplicate_revsets = nil
+	local buf = mode_buf()
+	vim.b[buf].jj_rebase_revsets = nil
+	vim.b[buf].jj_squash_revsets = nil
+	vim.b[buf].jj_duplicate_revsets = nil
 
 	M.transition_mode("normal")
 	-- Clear highlights
-	local buf = terminal.state.buf or 0
 	vim.api.nvim_buf_clear_namespace(buf, log_selected_ns_id, 0, -1)
 	vim.api.nvim_buf_clear_namespace(buf, log_special_mode_target_ns_id, 0, -1)
 end
@@ -1886,7 +1898,6 @@ function M.handle_squash_execute(mode, ignore_immut, interactive)
 						string.format("Squashed `%s` into `%s` successfully", revsets, destination_revset),
 						vim.log.levels.INFO
 					)
-					vim.b.jj_squash_revsets = nil
 
 					-- Clear all highlighting before transitioning
 					M.reset_special_mode()
@@ -1917,7 +1928,6 @@ function M.handle_squash_execute(mode, ignore_immut, interactive)
 				string.format("Squashed `%s` into `%s` successfully", revsets, destination_revset),
 				vim.log.levels.INFO
 			)
-			vim.b.jj_squash_revsets = nil
 
 			-- Clear all highlighting before transitioning
 			local buf = terminal.state.buf or 0
