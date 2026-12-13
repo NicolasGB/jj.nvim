@@ -368,8 +368,9 @@ Type `boolean`, default `true`. When `true`, a keymap that destroys work immedia
 - `quick_squash` (`<S-s>`) in the log buffer. The interactive `quick_interactive_squash` is not asked: you review
   the changes in jj's own UI.
 - `restore_file` (`<S-x>`) in the status buffer.
+- `:J abandon`, with or without revisions.
 
-Commands you type, such as `:J abandon`, are never confirmed.
+Other commands you type are never confirmed.
 
 ```lua
 require("jj").setup({
