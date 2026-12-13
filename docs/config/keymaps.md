@@ -67,8 +67,10 @@ select several revisions with `V` first and the action applies to all of them.
 | `r` | Enter [rebase mode](#log-modes). Also in visual mode. | `cmd.keymaps.log.rebase` |
 | `s` | Enter [squash mode](#log-modes). Also in visual mode. | `cmd.keymaps.log.squash` |
 | `is` | Enter interactive squash mode. Also in visual mode. | `cmd.keymaps.log.squash_interactive` |
-| `<S-s>` | Squash the revision into its parent (`jj squash -r <rev> -u --ignore-immutable`). Asks for confirmation when `cmd.confirm_destructive_actions` is `true`. | `cmd.keymaps.log.quick_squash` |
-| `<S-i><S-s>` | Same, but with `--interactive` in a floating terminal. | `cmd.keymaps.log.quick_interactive_squash` |
+| `<S-s>` | Squash the revision into its parent (`jj squash -r <rev> --ignore-immutable`, plus `-u` when keeping the destination description). Asks for confirmation when `cmd.confirm_destructive_actions` is `true`. | `cmd.keymaps.log.quick_squash` |
+| `gs` | Same as `<S-s>`, with the opposite description behaviour of `cmd.squash.description_mode`. Asks for confirmation when `cmd.confirm_destructive_actions` is `true`. | `cmd.keymaps.log.quick_squash_alt` |
+| `<S-i><S-s>` | Same as `<S-s>`, but with `--interactive` in a floating terminal. | `cmd.keymaps.log.quick_interactive_squash` |
+| none | Same as `<S-i><S-s>`, with the opposite description behaviour. Unbound by default. | `cmd.keymaps.log.quick_interactive_squash_alt` |
 | `<C-y>` | Enter [duplicate mode](#log-modes). Also in visual mode. | `cmd.keymaps.log.duplicate` |
 | `<S-k>` | Show the [summary tooltip](#summary-tooltip) of the revision. Press it again to enter the tooltip. | `cmd.keymaps.log.summary` |
 | `<C-s>` | Split the revision in a floating terminal (`jj split`). | `cmd.keymaps.log.split` |
@@ -121,14 +123,15 @@ Config table: `cmd.keymaps.log.duplicate_mode`. Runs `jj duplicate <selected> <f
 
 ### Squash mode
 
-Config table: `cmd.keymaps.log.squash_mode`. Runs `jj squash -f <selected> -u -t <destination>`. The `-u` keeps the
-destination's description. Squash mode and interactive squash mode share these keys. In interactive squash mode the command
+Config table: `cmd.keymaps.log.squash_mode`. Runs `jj squash -f <selected> -t <destination>`. With `cmd.squash.description_mode = "destination"` (the default) it also passes `-u`, which keeps the destination's description. With `"combine"` the plugin combines the descriptions, opening its description editor when several revisions have one. The `_alt` keys do the opposite of the configured behaviour for one squash. Squash mode and interactive squash mode share these keys. In interactive squash mode the command
 also gets `--interactive` and runs in a floating terminal.
 
 | Key | Action | Config path |
 | --- | --- | --- |
 | `<CR>` | Squash into the destination. | `cmd.keymaps.log.squash_mode.into` |
 | `<S-CR>` | Squash into the destination, with `--ignore-immutable`. | `cmd.keymaps.log.squash_mode.into_immutable` |
+| `m` | Same as `<CR>`, with the opposite description behaviour. | `cmd.keymaps.log.squash_mode.into_alt` |
+| `<S-m>` | Same as `<S-CR>`, with the opposite description behaviour. | `cmd.keymaps.log.squash_mode.into_immutable_alt` |
 | `<Esc>`, `<C-c>` | Leave squash mode without changing anything. | `cmd.keymaps.log.squash_mode.exit_mode` |
 
 ## Summary tooltip

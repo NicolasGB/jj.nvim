@@ -19,8 +19,7 @@ local function build_split_command(opts)
 	end
 
 	if opts.message then
-		table.insert(args, "--message")
-		table.insert(args, opts.message)
+		table.insert(args, "--message=" .. opts.message)
 	end
 
 	if opts.ignore_immutable then

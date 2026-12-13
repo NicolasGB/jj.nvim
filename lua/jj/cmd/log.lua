@@ -8,6 +8,7 @@ local terminal = require("jj.ui.terminal")
 local buffer = require("jj.core.buffer")
 local window = require("jj.core.window")
 local diff = require("jj.diff")
+local squash = require("jj.cmd.squash")
 
 local log_selected_hl_group = "JJLogSelectedHlGroup"
 local log_selected_ns_id = vim.api.nvim_create_namespace(log_selected_hl_group)
@@ -1034,59 +1035,44 @@ end
 
 --- Quick squash the bookmark under the cursor into its parent
 --- @param interactive boolean|nil If true, will add the --interactive flag to the jj squash command
-function M.handle_log_quick_squash(interactive)
+--- @param alt boolean|nil If true, handle descriptions the opposite way of `cmd.squash.description_mode`
+function M.handle_log_quick_squash(interactive, alt)
 	local revset = get_revset()
 	if not revset or revset == "" then
+		utils.notify("Put the cursor on a revision to squash.", vim.log.levels.WARN)
 		return
 	end
 
-	local cmd = { "jj", "squash", "-r", revset, "-u", "--ignore-immutable" }
-
-	if interactive then
-		table.insert(cmd, "--interactive")
-
-		terminal.run_floating(cmd, nil, {
+	local function run()
+		squash.run({
+			revision = revset,
+			mode = squash.description_mode(alt),
+			interactive = interactive,
+			ignore_immutable = true,
+			what = string.format("`%s` into its parent", revset),
 			title = "Squash Interactive",
-			modifiable = true,
-			keep_modifiable = true,
-			interactive = true,
-			on_exit = function(exit_code)
-				if exit_code == 0 then
-					utils.notify(
-						string.format("Successfully squashed `%s` into it's parent", revset),
-						vim.log.levels.INFO
-					)
-					M.log({})
-				else
-					utils.notify(
-						string.format("Cancelled squashing `%s` into it's parent", revset),
-						vim.log.levels.WARN
-					)
-					-- Since we previously replaced the floating with the squash we actually want to re run the log cmd
-					if require("jj").config.terminal.window.type == "floating" then
-						vim.schedule(function()
-							M.log({})
-						end)
-					end
-				end
+			messages = {
+				start = string.format("Squashing `%s` into it's parent...", revset),
+				success = string.format("Successfully squashed `%s` into it's parent", revset),
+				cancelled = string.format("Cancelled squashing `%s` into it's parent", revset),
+				error = string.format("Error squashing `%s` into it's parent", revset),
+			},
+			refresh = function()
+				M.log({})
 			end,
 		})
-	else
-		utils.with_confirmation(
-			require("jj.cmd").config.confirm_destructive_actions,
-			("squash `%s` into its parents"):format(revset),
-			function()
-				utils.notify(string.format("Squashing `%s` into it's parent...", revset), vim.log.levels.INFO)
-				runner.execute_async(cmd, function()
-					utils.notify(
-						string.format("Successfully squashed `%s` into it's parent", revset),
-						vim.log.levels.INFO
-					)
-					M.log({})
-				end, string.format("Error squashing `%s` into it's parent", revset))
-			end
-		)
 	end
+
+	if interactive then
+		run()
+		return
+	end
+
+	utils.with_confirmation(
+		require("jj.cmd").config.confirm_destructive_actions,
+		("squash `%s` into its parents"):format(revset),
+		run
+	)
 end
 
 --- Handle log split
@@ -1145,7 +1131,10 @@ function M.handle_log_resolve()
 		end
 	end
 
-	require("jj.cmd.resolve").resolve_with_strategies({ rev = revset, on_exit = exit_func }, "Select a resolve strategy: ")
+	require("jj.cmd.resolve").resolve_with_strategies(
+		{ rev = revset, on_exit = exit_func },
+		"Select a resolve strategy: "
+	)
 end
 
 --- Handle diff action in summary tooltip
@@ -1504,14 +1493,35 @@ function M.log_keymaps()
 			modes = { "n", "v" },
 		},
 		quick_squash = {
-			desc = "Squash the bookmark under the cursor into its parent (-r) keeping parent's message (-u), always ignores immutability",
+			desc = ("Squash the revision under the cursor into its parent (%s), ignoring immutability"):format(
+				squash.description_label(false)
+			),
 			handler = M.handle_log_quick_squash,
+			args = { false, false },
+			modes = { "n" },
+		},
+		quick_squash_alt = {
+			desc = ("Squash the revision under the cursor into its parent (%s), ignoring immutability"):format(
+				squash.description_label(true)
+			),
+			handler = M.handle_log_quick_squash,
+			args = { false, true },
 			modes = { "n" },
 		},
 		quick_interactive_squash = {
-			desc = "Squash the bookmark under the cursor into its parent (-r) keeping parent's message (-u), always ignores immutability, but opens an interactive prompt",
+			desc = ("Interactively squash the revision under the cursor into its parent (%s), ignoring immutability"):format(
+				squash.description_label(false)
+			),
 			handler = M.handle_log_quick_squash,
-			args = { true },
+			args = { true, false },
+			modes = { "n" },
+		},
+		quick_interactive_squash_alt = {
+			desc = ("Interactively squash the revision under the cursor into its parent (%s), ignoring immutability"):format(
+				squash.description_label(true)
+			),
+			handler = M.handle_log_quick_squash,
+			args = { true, true },
 			modes = { "n" },
 		},
 		summary = {
@@ -1646,15 +1656,31 @@ function M.squash_keymaps(interactive)
 	--- @type jj.cmd.keymap_specs
 	local spec = {
 		into = {
-			desc = "Squash into (-t) the revision under cursor",
+			desc = ("Squash into (-t) the revision under cursor (%s)"):format(squash.description_label(false)),
 			handler = M.handle_squash_execute,
-			args = { "into", false, interactive },
+			args = { "into", false, interactive, false },
 			modes = { "n" },
 		},
 		into_immutable = {
-			desc = "Squash into (-t) the revision under cursor (--ignore-immutable)",
+			desc = ("Squash into (-t) the revision under cursor (%s, --ignore-immutable)"):format(
+				squash.description_label(false)
+			),
 			handler = M.handle_squash_execute,
-			args = { "into", true, interactive },
+			args = { "into", true, interactive, false },
+			modes = { "n" },
+		},
+		into_alt = {
+			desc = ("Squash into (-t) the revision under cursor (%s)"):format(squash.description_label(true)),
+			handler = M.handle_squash_execute,
+			args = { "into", false, interactive, true },
+			modes = { "n" },
+		},
+		into_immutable_alt = {
+			desc = ("Squash into (-t) the revision under cursor (%s, --ignore-immutable)"):format(
+				squash.description_label(true)
+			),
+			handler = M.handle_squash_execute,
+			args = { "into", true, interactive, true },
 			modes = { "n" },
 		},
 		exit_mode = {
@@ -1746,11 +1772,24 @@ function M.get_keymaps_for_mode(mode)
 	return {}
 end
 
+--- The buffer whose `vim.b` holds the special mode state (`jj_mode` and the selected
+--- revsets): the log buffer, not the current one. They differ in callbacks such as a
+--- terminal's on_exit, which runs while the floating terminal is the current buffer.
+--- @return integer buf
+local function mode_buf()
+	local buf = terminal.state.buf
+	if buf and vim.api.nvim_buf_is_valid(buf) then
+		return buf
+	end
+	return vim.api.nvim_get_current_buf()
+end
+
 --- Transition between buffer modes by swapping keymaps
 --- @param target_mode "normal"|"rebase"|"squash"|"squash_interactive"|"duplicate" Target mode name (e.g., "normal", "rebase")
 function M.transition_mode(target_mode)
+	local buf = mode_buf()
 	-- Get the mode keymaps
-	if target_mode == vim.b.jj_mode then
+	if target_mode == vim.b[buf].jj_mode then
 		return
 	end
 
@@ -1770,24 +1809,23 @@ function M.transition_mode(target_mode)
 		vim.api.nvim_del_autocmd(special_mode_autocmd_id)
 		special_mode_autocmd_id = nil
 		-- Clear target highlight
-		local buf = terminal.state.buf or 0
-		vim.api.nvim_buf_clear_namespace(buf, log_special_mode_target_ns_id, 0, -1)
+		vim.api.nvim_buf_clear_namespace(terminal.state.buf or 0, log_special_mode_target_ns_id, 0, -1)
 	end
 
 	-- Update buffer mode state
-	vim.b.jj_mode = target_mode
+	vim.b[buf].jj_mode = target_mode
 end
 
 --- Leave a special mode without notifying (used after the action completed)
 function M.reset_special_mode()
 	-- Clear stored revsets
-	vim.b.jj_rebase_revsets = nil
-	vim.b.jj_squash_revsets = nil
-	vim.b.jj_duplicate_revsets = nil
+	local buf = mode_buf()
+	vim.b[buf].jj_rebase_revsets = nil
+	vim.b[buf].jj_squash_revsets = nil
+	vim.b[buf].jj_duplicate_revsets = nil
 
 	M.transition_mode("normal")
 	-- Clear highlights
-	local buf = terminal.state.buf or 0
 	vim.api.nvim_buf_clear_namespace(buf, log_selected_ns_id, 0, -1)
 	vim.api.nvim_buf_clear_namespace(buf, log_special_mode_target_ns_id, 0, -1)
 end
@@ -1850,85 +1888,54 @@ end
 --- @param mode "into" Squash mode
 --- @param ignore_immut boolean? Whether or not to ignore immutability
 --- @param interactive boolean|nil  If true, will add the --interactive flag to the jj squash command
-function M.handle_squash_execute(mode, ignore_immut, interactive)
+--- @param alt boolean|nil If true, handle descriptions the opposite way of `cmd.squash.description_mode`
+function M.handle_squash_execute(mode, ignore_immut, interactive, alt)
 	-- Get all revsets in the format "xx xy xz"
 	local revsets = vim.b.jj_squash_revsets
+	if not revsets or revsets == "" then
+		utils.notify("Nothing selected to squash.", vim.log.levels.ERROR)
+		M.reset_special_mode()
+		return
+	end
 	local destination_revset = get_revset()
 	if not destination_revset or destination_revset == "" then
+		utils.notify("Put the cursor on a revision to squash into.", vim.log.levels.WARN)
 		return
 	end
 
 	utils.notify(string.format("Squashing...", revsets, mode, destination_revset), vim.log.levels.INFO, 500)
-	-- U flag to keep destination's message
-	local cmd = { "jj", "squash", "-f", revsets, "-u" }
-
-	if mode == "into" then
-		vim.list_extend(cmd, { "-t", destination_revset })
-	end
-
-	-- If ignore_immut is true, add the flag
-	-- This is not currently exposed in keymaps but could be in the future
-	if ignore_immut then
-		table.insert(cmd, "--ignore-immutable")
-	end
-
-	if interactive then
-		-- If interactive is true, run the command in a floating terminal with --interactive flag
-		table.insert(cmd, "--interactive")
-		terminal.run_floating(cmd, nil, {
-			title = " JJ Squash ",
-			modifiable = true,
-			keep_modifiable = true,
-			interactive = true,
-			on_exit = function(exit_code)
-				if exit_code == 0 then
-					utils.notify(
-						string.format("Squashed `%s` into `%s` successfully", revsets, destination_revset),
-						vim.log.levels.INFO
-					)
-					vim.b.jj_squash_revsets = nil
-
-					-- Clear all highlighting before transitioning
-					M.reset_special_mode()
-					vim.schedule(function()
-						-- Refresh log
-						M.log({})
-					end)
-				else
-					utils.notify(
-						string.format("Cancelled squashing `%s` into `%s`", revsets, destination_revset),
-						vim.log.levels.WARN
-					)
-
-					M.exit_special_mode("Squash")
-					-- Since we previously replaced the floating with the squash we actually want to re run the log cmd
-					if require("jj").config.terminal.window.type == "floating" then
-						vim.schedule(function()
-							M.log({})
-						end)
-					end
-				end
-			end,
-		})
-	else
-		-- Otherwise, run the command asynchronously without --interactive flag
-		runner.execute_async(cmd, function()
-			utils.notify(
-				string.format("Squashed `%s` into `%s` successfully", revsets, destination_revset),
-				vim.log.levels.INFO
-			)
-			vim.b.jj_squash_revsets = nil
-
-			-- Clear all highlighting before transitioning
-			local buf = terminal.state.buf or 0
-			vim.api.nvim_buf_clear_namespace(buf, log_selected_ns_id, 0, -1)
-			vim.api.nvim_buf_clear_namespace(buf, log_special_mode_target_ns_id, 0, -1)
-
-			M.reset_special_mode()
-			-- Refresh log
+	squash.run({
+		from = revsets,
+		into = destination_revset,
+		mode = squash.description_mode(alt),
+		interactive = interactive,
+		-- This is not currently exposed in keymaps but could be in the future
+		ignore_immutable = ignore_immut,
+		what = string.format("`%s` into `%s`", revsets, destination_revset),
+		title = " JJ Squash ",
+		messages = {
+			success = string.format("Squashed `%s` into `%s` successfully", revsets, destination_revset),
+			cancelled = string.format("Cancelled squashing `%s` into `%s`", revsets, destination_revset),
+			error = "Error during squashing.",
+		},
+		refresh = function()
 			M.log({})
-		end, "Error during squashing.")
-	end
+		end,
+		on_abort = M.reset_special_mode,
+		on_editor = M.reset_special_mode,
+		on_success = function(was_interactive)
+			if not was_interactive then
+				-- Clear all highlighting before transitioning
+				local buf = terminal.state.buf or 0
+				vim.api.nvim_buf_clear_namespace(buf, log_selected_ns_id, 0, -1)
+				vim.api.nvim_buf_clear_namespace(buf, log_special_mode_target_ns_id, 0, -1)
+			end
+			M.reset_special_mode()
+		end,
+		on_cancel = function()
+			M.exit_special_mode("Squash")
+		end,
+	})
 end
 
 -- Handle duplicate execution

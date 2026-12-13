@@ -176,13 +176,19 @@ Each opens the log and asks for one value with a prompt: the change to edit (`jj
 destination to rebase onto (`jj rebase -d`, pre-filled with `trunk()`). They take no arguments. They are what `:J edit`, `:J abandon`
 and `:J rebase` run.
 
-#### `cmd.squash()`
+#### `cmd.squash(opts)`
 
 ```lua
-cmd.squash()
+cmd.squash(opts)
 ```
 
-Runs `jj squash` and refreshes the log if it is open. It takes no argument. For the selection-based squash, use the log buffer.
+Squashes `@` into its parent, like `jj squash`, or what `opts` says. jj never opens its own editor: descriptions are decided by the plugin. The log is refreshed if it was open.
+
+```lua
+cmd.squash({ from = "abc", into = "xyz", combine = true })
+```
+
+The options are `revision`, `from`, `into`, `interactive`, `combine`, `message` and `ignore_immutable`, described in [Squash](../features/squash#lua-api).
 
 #### `cmd.undo()`, `cmd.redo()`
 

@@ -36,7 +36,22 @@ COMMANDS                                        *jj-commands*
 :J edit                 Edit a change
 
                                                 *:J_squash*
-:J squash               Squash the current diff to its parent or interactive squash mode from the log buffer
+:J squash [options]     Squash @ into its parent, or as the options say. jj never
+                        opens its own editor. Options:
+                        -r, --revision {rev}     squash {rev} into its parent
+                        -f, --from {revset}      revisions to squash (repeatable)
+                        -t, --into, --to {rev}   destination
+                        -i, --interactive        pick changes in a floating terminal
+                        --ignore-immutable       allow immutable revisions
+                        --combine                combine the descriptions
+                        -u, --use-destination-message
+                                                 keep the destination description
+                        -m, --message {text}     use this description, nothing is asked
+                        Without --combine and -u the default behaviour applies.
+                        Conflicting options are reported and nothing is run.
+                        From Lua: require("jj.cmd").squash({opts}) with the keys
+                        revision, from, into, interactive, combine, message and
+                        ignore_immutable.
 
                                                 *:J_split*
 :J split                Split a change interactively in a floating terminal
@@ -159,6 +174,10 @@ s                       Enter standard squash mode for the revison(s) under curs
 is                      Enter interactive squash mode for the revision(s) under cursor
 
 <SHIFT-S>               Immediately squash the revision under cursor into its parent
+                        Keeps the destination description or combines the
+                        descriptions, depending on your configuration
+
+gs                      Same as <SHIFT-S> with the opposite description behaviour
 
 <SHIFT-I> <SHIFT-S>     Interactively squash the revision under the cursor into its parent
 
@@ -184,6 +203,18 @@ Squash maps ~
 <CR>                    Squash into the revision under cursor
 
 <SHIFT-CR>              Squash into the revision under cursor ignoring immutability
+
+m                       Same as <CR> with the opposite description behaviour.
+                        With the default configuration, <CR> keeps the
+                        destination description and m combines them.
+                        Combining opens the description editor when more than
+                        one revision has a description: write it to squash,
+                        close it without writing to cancel. In interactive
+                        squash mode it opens after the squash, for the
+                        revisions squashed entirely: closing it undoes only
+                        the squash.
+
+<SHIFT-M>               Same as <SHIFT-CR> with the opposite description behaviour
 
 <CTRL-C>
 <ESC>                   Exit squash mode without making changes

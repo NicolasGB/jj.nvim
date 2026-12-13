@@ -87,9 +87,7 @@ end
 --- @param path string
 --- @return boolean
 function M.is_absolute_path(path)
-	return path:sub(1, 1) == "/"
-		or path:match("^%a:[/\\]") ~= nil
-		or path:sub(1, 2) == "\\\\"
+	return path:sub(1, 1) == "/" or path:match("^%a:[/\\]") ~= nil or path:sub(1, 2) == "\\\\"
 end
 
 --- Resolve a jj display path relative to the current working directory.
@@ -745,6 +743,101 @@ function M.is_change_empty(revset)
 	end
 
 	return vim.trim(output) == "true"
+end
+
+--- @class jj.utils.change_description
+--- @field change_id string Full change id
+--- @field description string Trimmed description, "" when there is none
+
+--- Get the change ids and descriptions of the revisions in a revset, newest first.
+--- @param revset string
+--- @return jj.utils.change_description[]|nil entries nil when jj fails
+function M.get_descriptions(revset)
+	-- NUL-separated, descriptions can contain any other character
+	local cmd = {
+		"jj",
+		"log",
+		"--no-graph",
+		"-r",
+		revset,
+		"-T",
+		'change_id ++ "\\0" ++ description ++ "\\0"',
+		"--quiet",
+	}
+
+	local output, success = runner.execute(cmd, "Error reading descriptions", nil, true)
+	if not success or not output then
+		return nil
+	end
+
+	local fields = vim.split(output, "\0", { plain = true })
+	local entries = {}
+	for i = 1, #fields - 1, 2 do
+		table.insert(entries, { change_id = vim.trim(fields[i]), description = vim.trim(fields[i + 1]) })
+	end
+	return entries
+end
+
+--- Id of the latest jj operation, or of the one before it.
+--- Doesn't snapshot the working copy, so reading it never adds an operation of its own.
+--- @param previous boolean|nil Return the operation before the latest one
+--- @return string|nil op_id nil when jj fails
+function M.current_operation_id(previous)
+	local cmd = {
+		"jj",
+		"op",
+		"log",
+		"--ignore-working-copy",
+		"-n",
+		previous and "2" or "1",
+		"--no-graph",
+		"-T",
+		'id ++ "\n"',
+	}
+	local output, success = runner.execute(cmd, "Error reading the operation log", nil, true)
+	if not success or not output then
+		return nil
+	end
+	local ids = vim.split(vim.trim(output), "\n", { plain = true })
+	local id = previous and ids[2] or ids[1]
+	return id and id ~= "" and id or nil
+end
+
+--- How many visible revisions each of the given change ids has: 0 once abandoned, more than 1 when divergent.
+--- Uses `change_id()`, which unlike a bare change id as a revset never errors on a divergent change.
+--- @param change_ids string[] Full change ids
+--- @return table<string, integer>|nil counts Revision count by change id, nil when jj fails
+function M.change_id_counts(change_ids)
+	local counts = {}
+	if #change_ids == 0 then
+		return counts
+	end
+
+	local parts = {}
+	for _, change_id in ipairs(change_ids) do
+		counts[change_id] = 0
+		table.insert(parts, string.format("change_id(%s)", change_id))
+	end
+	local cmd = {
+		"jj",
+		"log",
+		"--no-graph",
+		"-r",
+		table.concat(parts, " | "),
+		"-T",
+		'change_id ++ "\\n"',
+		"--quiet",
+	}
+
+	local output, success = runner.execute(cmd, "Error checking squashed revisions", nil, true)
+	if not success or not output then
+		return nil
+	end
+	for _, change_id in ipairs(vim.split(output, "\n", { trimempty = true })) do
+		change_id = vim.trim(change_id)
+		counts[change_id] = (counts[change_id] or 0) + 1
+	end
+	return counts
 end
 
 --- Check if a given revset has conflicts

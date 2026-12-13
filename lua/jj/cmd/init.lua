@@ -27,6 +27,13 @@ local resolve_module = require("jj.cmd.resolve")
 --- @class jj.cmd.log
 --- @field close_on_edit? boolean Whether to close the log buffer when editing a change
 
+--- @alias jj.cmd.squash.description_mode
+--- | "destination" Keep only the destination's description (`jj squash -u`)
+--- | "combine" Combine the descriptions, opening the plugin's description editor when several are set
+
+--- @class jj.cmd.squash
+--- @field description_mode? jj.cmd.squash.description_mode What happens to the descriptions of squashed revisions
+
 --- @class jj.cmd.log.highlights Highlights for the log buffer
 --- @field selected? table Highlights for the selected revisions in log buffer (when rebasing/squashing)
 --- @field targeted? table Highlights for the targeted revision in log buffer (when rebasing/squashing)
@@ -56,6 +63,8 @@ local resolve_module = require("jj.cmd.resolve")
 --- @field squash_mode? jj.cmd.squash.keymaps
 --- @field quick_squash? string|string[]
 --- @field quick_interactive_squash? string|string[]
+--- @field quick_squash_alt? string|string[] Like `quick_squash`, with the opposite of `cmd.squash.description_mode`
+--- @field quick_interactive_squash_alt? string|string[] Like `quick_interactive_squash`, with the opposite of `cmd.squash.description_mode` (unbound by default)
 --- @field summary? string|string[]
 --- @field summary_tooltip? jj.cmd.summary_tooltip.keymaps
 --- @field tag_set? string|string[]
@@ -89,6 +98,8 @@ local resolve_module = require("jj.cmd.resolve")
 --- @class jj.cmd.squash.keymaps
 --- @field into? string|string[]
 --- @field into_immutable? string|string[]
+--- @field into_alt? string|string[] Like `into`, with the opposite of `cmd.squash.description_mode`
+--- @field into_immutable_alt? string|string[] Like `into_immutable`, with the opposite of `cmd.squash.description_mode`
 --- @field exit_mode? string|string[]
 
 --- @class jj.cmd.summary_tooltip.keymaps
@@ -141,6 +152,7 @@ local resolve_module = require("jj.cmd.resolve")
 --- @field confirm_destructive_actions? boolean Prompt before immediate destructive keymap actions
 --- @field describe? jj.cmd.describe
 --- @field log? jj.cmd.log
+--- @field squash? jj.cmd.squash
 --- @field resolve_strategies? jj.cmd.resolve.strategy[] List of conflict resolve strategies shared across cmd integrations
 --- @field bookmark? jj.cmd.bookmark
 --- @field keymaps? jj.cmd.keymaps Keymaps for the buffers containing the  of the commands
@@ -182,6 +194,9 @@ M.config = {
 	log = {
 		close_on_edit = false,
 	},
+	squash = {
+		description_mode = "destination",
+	},
 	resolve_strategies = {},
 	bookmark = {
 		prefix = "",
@@ -220,10 +235,13 @@ M.config = {
 			squash_mode = {
 				into = "<CR>",
 				into_immutable = "<S-CR>",
+				into_alt = "m",
+				into_immutable_alt = "<S-m>",
 				exit_mode = { "<Esc>", "<C-c>" },
 			},
 			quick_squash = "<S-s>",
 			quick_interactive_squash = "<S-i><S-s>",
+			quick_squash_alt = "gs",
 			duplicate = "<C-y>",
 			duplicate_mode = {
 				onto = { "<CR>", "o" },
@@ -442,19 +460,65 @@ function M.edit()
 	end)
 end
 
--- Jujutsu squash
-function M.squash()
+--- @class jj.cmd.squash_opts
+--- @field revision? string Revset squashed into its parent (`-r`). Exclusive with `from` and `into`
+--- @field from? string Revset of the revisions to squash (`-f`), defaults to `@`
+--- @field into? string Revset of the destination (`-t`), defaults to `@`
+--- @field interactive? boolean Pick the changes to squash in a floating terminal (`--interactive`)
+--- @field combine? boolean true combines the descriptions, false keeps the destination's, nil uses the configured description mode
+--- @field message? string Explicit description of the result, no editor is opened. Takes precedence over `combine`
+--- @field ignore_immutable? boolean Pass `--ignore-immutable`
+
+-- Jujutsu squash, like `jj squash`: @ into its parent unless told otherwise.
+-- jj never opens its own editor: descriptions are decided here, with the description editor if needed
+--- @param opts? jj.cmd.squash_opts
+function M.squash(opts)
 	if not utils.ensure_jj() then
 		return
 	end
+	opts = opts or {}
 
-	local cmd = { "jj", "squash" }
-	runner.execute_async(cmd, function()
-		utils.notify("Command `squash` was succesful.", vim.log.levels.INFO)
-		if terminal.is_log_buffer_open() then
-			M.log()
+	if opts.revision and (opts.from or opts.into) then
+		utils.notify("Squash: `revision` can't be combined with `from` or `into`.", vim.log.levels.ERROR)
+		return
+	end
+
+	local squash = require("jj.cmd.squash")
+	local run_opts = {
+		message = opts.message,
+		interactive = opts.interactive,
+		ignore_immutable = opts.ignore_immutable,
+		title = "Squash Interactive",
+	}
+	if opts.combine == nil then
+		run_opts.mode = squash.description_mode()
+	else
+		run_opts.mode = opts.combine and "combine" or "destination"
+	end
+
+	local what
+	if opts.from or opts.into then
+		run_opts.from = opts.from or "@"
+		run_opts.into = opts.into or "@"
+		what = string.format("`%s` into `%s`", run_opts.from, run_opts.into)
+	else
+		run_opts.revision = opts.revision or "@"
+		what = string.format("`%s` into its parent", run_opts.revision)
+	end
+	run_opts.what = what
+	run_opts.messages = {
+		success = "Command `squash` was succesful.",
+		cancelled = string.format("Cancelled squashing %s", what),
+		error = "Failed to squash",
+	}
+	-- Only touch the log when it is open: the description editor must not open it otherwise
+	if terminal.is_log_buffer_open() then
+		run_opts.refresh = function()
+			M.log({})
 		end
-	end, "Failed to squash")
+	end
+
+	squash.run(run_opts)
 end
 
 --- @class jj.cmd.diff_opts
@@ -975,7 +1039,7 @@ function M.commit(description)
 	local should_refresh = terminal.is_log_buffer_open()
 
 	if description and description ~= "" then
-		local cmd = { "jj", "commit", "--message", description }
+		local cmd = { "jj", "commit", "--message=" .. description }
 		runner.execute_async(cmd, function()
 			utils.notify("Committed.", vim.log.levels.INFO)
 			if should_refresh then
@@ -992,7 +1056,7 @@ function M.commit(description)
 		M.status()
 		vim.ui.input({ prompt = "Description: ", default = "" }, function(input)
 			if input and not input:match("^%s*$") then
-				local cmd = { "jj", "commit", "--message", input }
+				local cmd = { "jj", "commit", "--message=" .. input }
 				runner.execute_async(cmd, function()
 					utils.notify("Committed.", vim.log.levels.INFO)
 					if should_refresh then
@@ -1035,7 +1099,7 @@ function M.commit(description)
 			utils.notify("Description cannot be empty", vim.log.levels.ERROR)
 			return
 		end
-		local cmd = { "jj", "commit", "--message", trimmed_description }
+		local cmd = { "jj", "commit", "--message=" .. trimmed_description }
 		runner.execute_async(cmd, function()
 			utils.notify("Committed.", vim.log.levels.INFO)
 			if should_refresh then
@@ -1370,6 +1434,97 @@ function M.parse_resolve_args(args)
 	return opts, nil
 end
 
+--- Parse arguments passed to `:J squash`
+--- @param args string[]
+--- @return jj.cmd.squash_opts|nil opts
+--- @return string|nil err
+function M.parse_squash_args(args)
+	local opts = {} --[[@as jj.cmd.squash_opts]]
+	local froms = {}
+	local use_destination = false
+
+	-- Value options: name (as it is shown in errors), long names, short name
+	local value_flags = {
+		["-r"] = "revision",
+		["--revision"] = "revision",
+		["-f"] = "from",
+		["--from"] = "from",
+		["-t"] = "into",
+		["--into"] = "into",
+		["--to"] = "into",
+		["-m"] = "message",
+		["--message"] = "message",
+	}
+
+	local i = 1
+	while i <= #args do
+		local arg = args[i]
+		local flag, value = arg, nil
+		local eq = arg:match("^%-%-[^=]+()=")
+		if eq then
+			flag, value = arg:sub(1, eq - 1), arg:sub(eq + 1)
+		end
+
+		local key = value_flags[flag]
+		if key then
+			if value == nil then
+				value = args[i + 1]
+				-- A message may start with a dash (e.g. a markdown bullet)
+				if value == nil or (key ~= "message" and value:sub(1, 1) == "-") then
+					return nil, string.format("Missing value for %s", flag)
+				end
+				i = i + 1
+			end
+			-- An empty revset would build a broken expression (e.g. "a | ").
+			-- An empty message stays valid: jj accepts it as an explicit empty description.
+			if key ~= "message" and value == "" then
+				return nil, string.format("Missing value for %s", flag)
+			end
+			if key == "from" then
+				table.insert(froms, value)
+			elseif opts[key] ~= nil then
+				return nil, string.format("%s given more than once", flag)
+			else
+				opts[key] = value
+			end
+		elseif arg == "--combine" then
+			opts.combine = true
+		elseif arg == "-u" or arg == "--use-destination-message" then
+			use_destination = true
+		elseif arg == "-i" or arg == "--interactive" then
+			opts.interactive = true
+		elseif arg == "--ignore-immutable" then
+			opts.ignore_immutable = true
+		elseif arg:sub(1, 1) == "-" and arg ~= "-" then
+			return nil, string.format("Unknown option: %s", arg)
+		else
+			return nil, string.format("Unexpected argument: %s (filesets are not supported)", arg)
+		end
+
+		i = i + 1
+	end
+
+	if #froms > 0 then
+		opts.from = table.concat(froms, " | ")
+	end
+	if use_destination then
+		if opts.combine then
+			return nil, "--combine can't be used with --use-destination-message"
+		end
+		opts.combine = false
+	end
+	if opts.revision and (opts.from or opts.into) then
+		return nil, "--revision can't be used with --from or --into"
+	end
+	if opts.message then
+		if opts.combine ~= nil then
+			return nil, "--message can't be used with --combine or --use-destination-message"
+		end
+	end
+
+	return opts, nil
+end
+
 --- @param args string|string[] jj command arguments
 function M.j(args)
 	if not utils.ensure_jj() then
@@ -1438,6 +1593,14 @@ function M.j(args)
 		log = function()
 			M.log({ raw_flags = #remaining_args > 0 and remaining_args or nil })
 		end,
+		squash = function()
+			local opts, err = M.parse_squash_args(remaining_args)
+			if not opts then
+				utils.notify(string.format("Squash: %s", err), vim.log.levels.ERROR)
+				return
+			end
+			M.squash(opts)
+		end,
 		split = function()
 			local opts = {
 				rev = "@",
@@ -1484,10 +1647,7 @@ function M.j(args)
 				if parts then
 					require("jj.diff").diff_revisions({ left = parts.left, right = parts.right })
 				else
-					utils.notify(
-						"Invalid diff range. Format must be `<left>..<right>`",
-						vim.log.levels.ERROR
-					)
+					utils.notify("Invalid diff range. Format must be `<left>..<right>`", vim.log.levels.ERROR)
 				end
 			end
 		end,
