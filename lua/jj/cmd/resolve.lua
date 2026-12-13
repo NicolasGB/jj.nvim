@@ -62,4 +62,37 @@ function M.resolve(opts)
 	end
 end
 
+--- Resolve conflicts using the configured `resolve_strategies`.
+--- No strategy runs jj's default, one runs without a prompt, several are chosen with `vim.ui.select`.
+--- @param opts jj.cmd.resolve.opts
+--- @param prompt? string Prompt shown when several strategies are configured
+function M.resolve_with_strategies(opts, prompt)
+	local strategies = require("jj.cmd").config.resolve_strategies
+
+	--- @param choice jj.cmd.resolve.strategy
+	local function run(choice)
+		local run_opts = vim.deepcopy(opts)
+		run_opts.args = vim.list_extend(vim.deepcopy(choice.args or {}), opts.args or {})
+		run_opts.external = choice.external or opts.external
+		M.resolve(run_opts)
+	end
+
+	if strategies and #strategies > 1 then
+		vim.ui.select(strategies, {
+			prompt = prompt or "Select a resolve strategy: ",
+			format_item = function(choice)
+				return choice.name
+			end,
+		}, function(choice)
+			if choice then
+				run(choice)
+			end
+		end)
+	elseif strategies and #strategies == 1 then
+		run(strategies[1])
+	else
+		M.resolve(opts)
+	end
+end
+
 return M

@@ -1145,30 +1145,7 @@ function M.handle_log_resolve()
 		end
 	end
 
-	local strategies = require("jj.cmd").config.resolve_strategies
-	if strategies and #strategies > 1 then
-		vim.ui.select(strategies, {
-			prompt = "Select a resolve strategy: ",
-			format_item = function(item)
-				return item.name
-			end,
-		}, function(choice)
-			if choice then
-				require("jj.cmd").resolve({
-					rev = revset,
-					args = choice.args,
-					external = choice.external,
-					on_exit = exit_func,
-				})
-			end
-		end)
-	elseif strategies and #strategies == 1 then
-		local choice = strategies[1]
-		require("jj.cmd").resolve({ rev = revset, args = choice.args, external = choice.external, on_exit = exit_func })
-	else
-		-- Simply resolve with the default
-		require("jj.cmd").resolve({ rev = revset, on_exit = exit_func })
-	end
+	require("jj.cmd.resolve").resolve_with_strategies({ rev = revset, on_exit = exit_func }, "Select a resolve strategy: ")
 end
 
 --- Handle diff action in summary tooltip

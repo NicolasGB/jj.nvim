@@ -681,6 +681,39 @@ run_test("parse_resolve_args: errors on missing --tool value", function()
 	assert_equals("Missing value for --tool", err)
 end)
 
+run_test("resolve_with_strategies: applies strategies and keeps rev, filesets and flags", function()
+	local resolve_mod = require("jj.cmd.resolve")
+	local orig_resolve, orig_select = resolve_mod.resolve, vim.ui.select
+	local orig_strategies = cmd.config.resolve_strategies
+	local calls = {}
+	resolve_mod.resolve = function(o)
+		table.insert(calls, o)
+	end
+	vim.ui.select = function(items, _, on_choice)
+		on_choice(items[2])
+	end
+
+	local base = { rev = "abc", filesets = { "src/" } }
+	cmd.config.resolve_strategies = {}
+	resolve_mod.resolve_with_strategies(vim.deepcopy(base))
+	cmd.config.resolve_strategies = { { name = "a", args = { "--tool", "x" }, external = true } }
+	resolve_mod.resolve_with_strategies(vim.deepcopy(base))
+	cmd.config.resolve_strategies = { { name = "a" }, { name = "b", args = { "--tool", "y" } } }
+	resolve_mod.resolve_with_strategies(vim.deepcopy(base))
+
+	resolve_mod.resolve, vim.ui.select = orig_resolve, orig_select
+	cmd.config.resolve_strategies = orig_strategies
+
+	assert_equals(3, #calls)
+	assert_equals("abc", calls[1].rev)
+	assert_table_equals({ "src/" }, calls[1].filesets)
+	assert_table_equals({ "--tool", "x" }, calls[2].args)
+	assert_equals(true, calls[2].external)
+	assert_equals("abc", calls[3].rev)
+	assert_table_equals({ "--tool", "y" }, calls[3].args)
+	assert_table_equals({ "src/" }, calls[3].filesets)
+end)
+
 run_test("parse_resolve_args: errors on missing -r/--revision value", function()
 	local opts, err = cmd.parse_resolve_args({ "-r" })
 	assert_is_nil(opts)
