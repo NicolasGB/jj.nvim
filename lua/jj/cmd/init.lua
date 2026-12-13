@@ -711,9 +711,33 @@ function M.redo()
 	end, "Failed to redo")
 end
 
+--- Run `jj abandon` after the same confirmation as the log buffer keymap.
+--- @param cmd string[] The full jj command to run
+--- @param label string Revisions shown in the confirmation prompt
+local function confirm_and_abandon(cmd, label)
+	utils.with_confirmation(
+		require("jj.cmd").config.confirm_destructive_actions,
+		("abandon `%s`"):format(label),
+		function()
+			runner.execute_async(cmd, function()
+				utils.notify("Change abandoned successfully.", vim.log.levels.INFO)
+				if terminal.is_log_buffer_open() then
+					M.log({})
+				end
+			end, "Error abandoning change")
+		end
+	)
+end
+
 -- Jujutsu abandon
-function M.abandon()
+--- @param revs? string[] Revisions to abandon. When empty, asks for one from the log.
+function M.abandon(revs)
 	if not utils.ensure_jj() then
+		return
+	end
+
+	if revs and #revs > 0 then
+		confirm_and_abandon(vim.list_extend({ "jj", "abandon" }, revs), table.concat(revs, " | "))
 		return
 	end
 
@@ -723,11 +747,7 @@ function M.abandon()
 		default = "",
 	}, function(input)
 		if input then
-			local cmd = { "jj", "abandon", input }
-			runner.execute_async(cmd, function()
-				utils.notify("Change abandoned successfully.", vim.log.levels.INFO)
-				M.log({})
-			end, "Error abandoning change")
+			confirm_and_abandon({ "jj", "abandon", input }, input)
 		else
 			terminal.close_terminal_buffer()
 		end
@@ -1483,7 +1503,7 @@ function M.j(args)
 			M.status()
 		end,
 		abandon = function()
-			M.abandon()
+			M.abandon(remaining_args)
 		end,
 		push = function()
 			local opts, err = M.parse_push_args(remaining_args)
