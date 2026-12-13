@@ -44,6 +44,7 @@ end
 --- @field sources jj.utils.change_description[] Only the squashed revisions that have a description
 --- @field count integer How many of the destination and sources have a description
 --- @field copies table<string, integer> How many revisions each source's change id had before the squash (more than 1 when divergent)
+--- @field destination_siblings string[] Commit ids of the other visible revisions sharing the destination's change id (divergent destination), so it can be told apart after the squash
 
 --- Collect the descriptions a combining squash may have to merge.
 --- Like jj, only ask when more than one of the involved revisions has a description:
@@ -81,7 +82,29 @@ local function get_squash_descriptions(sources, destination)
 	if not copies then
 		return nil, string.format("could not read the revisions to squash `%s` (are they divergent?)", sources)
 	end
-	return { destination = dest_entries[1], sources = described_sources, count = count, copies = copies }
+	-- A divergent destination can't be targeted by its change id once squashed into: remember its other
+	-- copies, they are not rewritten by the squash
+	local siblings_output, siblings_ok = runner.execute({
+		"jj",
+		"log",
+		"--no-graph",
+		"-r",
+		string.format("change_id(%s) ~ (%s)", dest_entries[1].change_id, destination),
+		"-T",
+		'commit_id ++ "\\n"',
+		"--quiet",
+	}, "Error reading the destination's other copies", nil, true)
+	if not siblings_ok or not siblings_output then
+		return nil, string.format("could not read the other copies of the destination `%s`", destination)
+	end
+	local siblings = vim.split(siblings_output, "\n", { plain = true, trimempty = true })
+	return {
+		destination = dest_entries[1],
+		sources = described_sources,
+		count = count,
+		copies = copies,
+		destination_siblings = siblings,
+	}
 end
 
 --- Combining with at most one description: no editor needed, but tell jj which description to keep
@@ -193,8 +216,8 @@ end
 --- @return boolean opened Whether the editor opened (it reopens the log itself when closed)
 local function combine_after_interactive_squash(descriptions, ignore_immut, op_before, op_squash, refresh)
 	-- A squash never loses a description silently: when what it abandoned can't be told, undo it
-	local function fail(reason)
-		local message = "Could not tell which squashed revisions were abandoned (" .. reason .. ")"
+	local function fail(reason, headline)
+		local message = headline or ("Could not tell which squashed revisions were abandoned (" .. reason .. ")")
 		if op_squash then
 			local _, ok = runner.execute({ "jj", "op", "revert", op_squash }, "Failed to revert the squash")
 			message = message .. (ok and ": the squash was reverted." or ": the squash could NOT be reverted.")
@@ -240,7 +263,27 @@ local function combine_after_interactive_squash(descriptions, ignore_immut, op_b
 	end
 
 	local function describe_destination(message)
-		local cmd = { "jj", "describe", "-r", descriptions.destination.change_id, "--stdin" }
+		-- The destination's change id can be divergent (jj describe refuses it): the rewritten destination is
+		-- the one revision of that change that wasn't a copy before the squash
+		local revset = string.format("change_id(%s)", descriptions.destination.change_id)
+		if #descriptions.destination_siblings > 0 then
+			revset = revset .. " ~ (" .. table.concat(descriptions.destination_siblings, " | ") .. ")"
+		end
+		local target_output, target_ok = runner.execute(
+			{ "jj", "log", "--ignore-working-copy", "--no-graph", "-r", revset, "-T", 'commit_id ++ "\\n"', "--quiet" },
+			"Failed to find the destination",
+			nil,
+			true
+		)
+		local targets = target_ok
+				and target_output
+				and vim.split(target_output, "\n", { plain = true, trimempty = true })
+			or {}
+		if #targets ~= 1 then
+			utils.notify("Could not tell which revision is the destination after the squash.", vim.log.levels.ERROR)
+			return false
+		end
+		local cmd = { "jj", "describe", "-r", targets[1], "--stdin" }
 		if ignore_immut then
 			table.insert(cmd, "--ignore-immutable")
 		end
@@ -276,7 +319,10 @@ local function combine_after_interactive_squash(descriptions, ignore_immut, op_b
 	local destination = descriptions.destination.description
 	if destination == "" and #abandoned == 1 then
 		-- Only one description left, jj would have kept it without asking
-		describe_destination(abandoned[1])
+		if not describe_destination(abandoned[1]) then
+			-- The only description would be lost with the abandoned source: undo the squash
+			fail(nil, "Could not set the destination's description")
+		end
 		return false
 	end
 
