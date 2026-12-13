@@ -17,7 +17,6 @@ local file = require("jj.file")
 --- @field diff? jj.diff.config Options for the diff module
 
 --- @class jj.highlights
---- @field editor? jj.ui.editor.highlights Highlight configuration for describe buffer
 --- @field log? jj.cmd.log.highlights Highlight configuration for the log buffer
 
 ---@type jj.Config
@@ -35,9 +34,6 @@ M.config = {
 		},
 	},
 	highlights = {
-		editor = {
-			renamed = { fg = "#d29922", ctermfg = "Yellow" },
-		},
 		log = {
 			selected = { bg = "#3d2c52", ctermbg = "DarkMagenta" },
 			targeted = { fg = "#5a9e6f", ctermfg = "Green" },
@@ -56,7 +52,6 @@ M.config = {
 	},
 	diff = {
 		backend = "native",
-		backends = {},
 	},
 }
 
