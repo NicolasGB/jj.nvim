@@ -23,7 +23,7 @@ Select a range of revisions in visual mode (`V`), then press `s`. All the select
 
 Press `is` instead of `s` to start an interactive squash. Move to the destination and press `<CR>` (or `<S-CR>`) as usual. The plugin then runs `jj squash --interactive` in a floating terminal, where you pick the files or hunks to move with jj's diff editor. When you confirm, the log is refreshed. If you quit the editor, nothing changes and the squash mode ends.
 
-When descriptions are combined (see below), the description editor can open once you confirmed the diff editor. Descriptions are only combined for the revisions you squashed entirely, since those are abandoned: a revision you moved only part of keeps its own description, and nothing is asked. At that point the squash is already done, so closing the editor without writing keeps the description of the destination as it is.
+When descriptions are combined (see below), the description editor can open once you confirmed the diff editor. Descriptions are only combined for the revisions you squashed entirely, since those are abandoned: a revision you moved only part of keeps its own description, and nothing is asked. Write the editor to set the combined description: the squash and the new description then count as a single step, so one undo reverts both (unless something else changed in the repository while the editor was open: then they stay two steps). Closing it without writing cancels the squash: only the squash itself is undone, so anything else that changed in the meantime (for example edits to your files) is kept.
 
 ### Quick squash
 

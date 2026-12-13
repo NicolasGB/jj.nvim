@@ -196,8 +196,8 @@ m                       Same as <CR> with the opposite description behaviour
                         revision has a description: write it to squash, close
                         it without writing to cancel. In interactive squash
                         mode it opens after the squash, for the revisions
-                        squashed entirely: closing it keeps the destination
-                        description)
+                        squashed entirely: closing it cancels the whole
+                        squash)
 
 <SHIFT-M>               Same as <SHIFT-CR> with the opposite description behaviour
 

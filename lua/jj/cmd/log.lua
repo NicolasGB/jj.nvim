@@ -1167,8 +1167,10 @@ end
 --- Sources that still exist keep their own description, like jj does.
 --- @param descriptions jj.cmd.log.squash_descriptions Read before the squash
 --- @param ignore_immut boolean Pass --ignore-immutable when describing the destination
+--- @param op_before string|nil Operation before the squash
+--- @param op_squash string|nil The squash's own operation, reverted when the editor is closed without writing
 --- @return boolean opened Whether the editor opened (it reopens the log itself when closed)
-local function combine_after_interactive_squash(descriptions, ignore_immut)
+local function combine_after_interactive_squash(descriptions, ignore_immut, op_before, op_squash)
 	local existing = utils.existing_change_ids(vim.tbl_map(function(entry)
 		return entry.change_id
 	end, descriptions.sources))
@@ -1193,6 +1195,31 @@ local function combine_after_interactive_squash(descriptions, ignore_immut)
 			table.insert(cmd, "--ignore-immutable")
 		end
 		local _, ok = runner.execute(cmd, "Failed to describe the destination", message)
+		if ok and op_before and op_squash then
+			if utils.current_operation_id(true) == op_squash then
+				-- Fold the squash into this describe operation, so a single `jj undo` reverts both:
+				-- abandoning the operations between op_before and the describe keeps the repo as is
+				local _, folded = runner.execute(
+					{ "jj", "op", "abandon", op_before .. "..@-" },
+					"Failed to merge the squash and describe operations",
+					nil,
+					true
+				)
+				if not folded then
+					utils.notify(
+						"Could not merge the squash and describe operations: undo takes two steps.",
+						vim.log.levels.WARN
+					)
+				end
+			else
+				-- Something else (a snapshot of file edits, a fetch...) happened in between: folding would
+				-- swallow it, so keep the operations apart
+				utils.notify(
+					"Other operations ran meanwhile, so the squash and the description stay separate: undo takes two steps.",
+					vim.log.levels.WARN
+				)
+			end
+		end
 		return ok
 	end
 
@@ -1206,7 +1233,8 @@ local function combine_after_interactive_squash(descriptions, ignore_immut)
 	open_combine_description_editor(
 		destination,
 		abandoned,
-		"JJ: Write to set this description, close without writing to keep the destination's.",
+		op_squash and "JJ: Write to set this description, close without writing to cancel the squash."
+			or "JJ: Write to set this description, close without writing to keep the destination's.",
 		function(message)
 			local ok = describe_destination(message)
 			if ok then
@@ -1215,9 +1243,20 @@ local function combine_after_interactive_squash(descriptions, ignore_immut)
 			return ok
 		end,
 		function(applied)
-			if not applied then
-				utils.notify("Kept the destination's description.", vim.log.levels.INFO)
+			if applied then
+				return
 			end
+			-- The squash already happened: closing means "never mind", so undo all of it
+			-- Revert only the squash's operation: unrelated ones that ran while the editor was open
+			-- (file edits snapshotted, a fetch...) are kept
+			if op_squash then
+				local _, ok = runner.execute({ "jj", "op", "revert", op_squash }, "Failed to revert the squash")
+				if ok then
+					utils.notify("Squash cancelled and reverted.", vim.log.levels.INFO)
+					return
+				end
+			end
+			utils.notify("Kept the destination's description.", vim.log.levels.INFO)
 		end
 	)
 	return true
@@ -1263,6 +1302,8 @@ function M.handle_log_quick_squash(interactive, alt)
 		end
 	end
 	local combine_needed = descriptions ~= nil and descriptions.count > 1
+	-- Operation before an interactive squash, to undo it if the combined description is cancelled
+	local op_before, op_squash = nil, nil
 
 	-- jj prompts with its diff editor, so it needs a real terminal
 	local function run_in_terminal()
@@ -1281,7 +1322,12 @@ function M.handle_log_quick_squash(interactive, alt)
 					op_squash = combine_needed and op_before and utils.current_operation_id() or nil
 					-- Scheduled so the editor opens after the squash terminal is closed
 					vim.schedule(function()
-						if not (combine_needed and combine_after_interactive_squash(descriptions, true)) then
+						if
+							not (
+								combine_needed
+								and combine_after_interactive_squash(descriptions, true, op_before, op_squash)
+							)
+						then
 							M.log({})
 						end
 					end)
@@ -1306,6 +1352,7 @@ function M.handle_log_quick_squash(interactive, alt)
 		if combine_needed then
 			-- Keep jj quiet, the descriptions are combined once we know what was squashed
 			table.insert(cmd, "-u")
+			op_before = utils.current_operation_id()
 		end
 		run_in_terminal()
 		return
@@ -2195,9 +2242,12 @@ function M.handle_squash_execute(mode, ignore_immut, interactive, alt)
 	if interactive then
 		-- jj prompts with its diff editor, so it needs a real terminal instead of an async job
 		table.insert(cmd, "--interactive")
+		-- Operation before the squash, to undo it if the combined description is cancelled
+		local op_before, op_squash = nil, nil
 		if combine_needed then
 			-- Keep jj quiet, the descriptions are combined once we know what was squashed
 			table.insert(cmd, "-u")
+			op_before = utils.current_operation_id()
 		end
 		terminal.run_floating(cmd, nil, {
 			title = " JJ Squash ",
@@ -2217,7 +2267,12 @@ function M.handle_squash_execute(mode, ignore_immut, interactive, alt)
 					op_squash = combine_needed and op_before and utils.current_operation_id() or nil
 					-- Scheduled so the editor opens after the squash terminal is closed
 					vim.schedule(function()
-						if not (combine_needed and combine_after_interactive_squash(descriptions, ignore_immut)) then
+						if
+							not (
+								combine_needed
+								and combine_after_interactive_squash(descriptions, ignore_immut, op_before, op_squash)
+							)
+						then
 							M.log({})
 						end
 					end)

@@ -778,6 +778,31 @@ function M.get_descriptions(revset)
 	return entries
 end
 
+--- Id of the latest jj operation, or of the one before it.
+--- Doesn't snapshot the working copy, so reading it never adds an operation of its own.
+--- @param previous boolean|nil Return the operation before the latest one
+--- @return string|nil op_id nil when jj fails
+function M.current_operation_id(previous)
+	local cmd = {
+		"jj",
+		"op",
+		"log",
+		"--ignore-working-copy",
+		"-n",
+		previous and "2" or "1",
+		"--no-graph",
+		"-T",
+		'id ++ "\n"',
+	}
+	local output, success = runner.execute(cmd, "Error reading the operation log", nil, true)
+	if not success or not output then
+		return nil
+	end
+	local ids = vim.split(vim.trim(output), "\n", { plain = true })
+	local id = previous and ids[2] or ids[1]
+	return id and id ~= "" and id or nil
+end
+
 --- Which of the given change ids still exist (e.g. were not abandoned by a squash).
 --- @param change_ids string[] Full change ids
 --- @return table<string, boolean>|nil existing Set of the change ids that exist, nil when jj fails
