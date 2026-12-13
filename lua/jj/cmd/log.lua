@@ -1032,11 +1032,27 @@ function M.handle_log_duplicate()
 	utils.notify("Duplication `started`.", vim.log.levels.INFO, 500)
 end
 
+--- Last unknown description_mode warned about, so the warning isn't repeated on every squash
+local warned_description_mode = nil
+
 --- Resolve what happens to descriptions for one squash invocation.
 --- @param alt boolean|nil When true, use the behaviour opposite to the configured one
 --- @return jj.cmd.squash.description_mode
 local function squash_description_mode(alt)
 	local configured = (require("jj.cmd").config.squash or {}).description_mode or "destination"
+	if configured ~= "destination" and configured ~= "combine" then
+		if warned_description_mode ~= configured then
+			warned_description_mode = configured
+			utils.notify(
+				string.format(
+					'Unknown cmd.squash.description_mode "%s" (expected "destination" or "combine"), using "destination".',
+					tostring(configured)
+				),
+				vim.log.levels.WARN
+			)
+		end
+		configured = "destination"
+	end
 	if alt then
 		return configured == "combine" and "destination" or "combine"
 	end
@@ -1086,6 +1102,21 @@ local function get_squash_descriptions(sources, destination)
 	end, source_entries)
 	local count = #described_sources + (dest_entries[1].description ~= "" and 1 or 0)
 	return { destination = dest_entries[1], sources = described_sources, count = count }
+end
+
+--- Combining with at most one description: no editor needed, but tell jj which description to keep
+--- instead of letting it decide.
+--- - destination empty, one source described: give the source's (--message=)
+--- - otherwise: keep the destination's, even if empty (-u)
+--- Letting jj decide is not safe: it counts a whitespace-only description as one, so it can see two
+--- descriptions where we see one and try to open its own editor, without a terminal to show it.
+--- @param descriptions jj.cmd.log.squash_descriptions With at most one description (count <= 1)
+--- @return string[]
+local function squash_single_description_flags(descriptions)
+	if descriptions.destination.description == "" and descriptions.sources[1] then
+		return { "--message=" .. descriptions.sources[1].description }
+	end
+	return { "-u" }
 end
 
 --- Open the plugin's description editor (the one `describe` uses), pre-filled with the
@@ -1302,6 +1333,12 @@ function M.handle_log_quick_squash(interactive, alt)
 		end
 	end
 	local combine_needed = descriptions ~= nil and descriptions.count > 1
+	-- Interactive: we only know what got squashed afterwards, so jj is told to keep the destination's
+	-- description (never its own editor) and the sources' ones are combined once it exits
+	local combine_after = descriptions ~= nil and #descriptions.sources > 0
+	if descriptions and not combine_needed and not interactive then
+		vim.list_extend(cmd, squash_single_description_flags(descriptions))
+	end
 	-- Operation before an interactive squash, to undo it if the combined description is cancelled
 	local op_before, op_squash = nil, nil
 
@@ -1319,12 +1356,12 @@ function M.handle_log_quick_squash(interactive, alt)
 						vim.log.levels.INFO
 					)
 					-- Read right away, before anything else can add an operation
-					op_squash = combine_needed and op_before and utils.current_operation_id() or nil
+					op_squash = combine_after and op_before and utils.current_operation_id() or nil
 					-- Scheduled so the editor opens after the squash terminal is closed
 					vim.schedule(function()
 						if
 							not (
-								combine_needed
+								combine_after
 								and combine_after_interactive_squash(descriptions, true, op_before, op_squash)
 							)
 						then
@@ -1349,10 +1386,10 @@ function M.handle_log_quick_squash(interactive, alt)
 
 	if interactive then
 		table.insert(cmd, "--interactive")
-		if combine_needed then
+		if descriptions then
 			-- Keep jj quiet, the descriptions are combined once we know what was squashed
 			table.insert(cmd, "-u")
-			op_before = utils.current_operation_id()
+			op_before = combine_after and utils.current_operation_id() or nil
 		end
 		run_in_terminal()
 		return
@@ -2232,6 +2269,10 @@ function M.handle_squash_execute(mode, ignore_immut, interactive, alt)
 		end
 	end
 	local combine_needed = descriptions ~= nil and descriptions.count > 1
+	local combine_after = descriptions ~= nil and #descriptions.sources > 0
+	if descriptions and not combine_needed and not interactive then
+		vim.list_extend(cmd, squash_single_description_flags(descriptions))
+	end
 
 	if combine_needed and not interactive then
 		M.reset_special_mode()
@@ -2244,10 +2285,10 @@ function M.handle_squash_execute(mode, ignore_immut, interactive, alt)
 		table.insert(cmd, "--interactive")
 		-- Operation before the squash, to undo it if the combined description is cancelled
 		local op_before, op_squash = nil, nil
-		if combine_needed then
+		if descriptions then
 			-- Keep jj quiet, the descriptions are combined once we know what was squashed
 			table.insert(cmd, "-u")
-			op_before = utils.current_operation_id()
+			op_before = combine_after and utils.current_operation_id() or nil
 		end
 		terminal.run_floating(cmd, nil, {
 			title = " JJ Squash ",
@@ -2264,12 +2305,12 @@ function M.handle_squash_execute(mode, ignore_immut, interactive, alt)
 					-- Clear all highlighting before transitioning
 					M.reset_special_mode()
 					-- Read right away, before anything else can add an operation
-					op_squash = combine_needed and op_before and utils.current_operation_id() or nil
+					op_squash = combine_after and op_before and utils.current_operation_id() or nil
 					-- Scheduled so the editor opens after the squash terminal is closed
 					vim.schedule(function()
 						if
 							not (
-								combine_needed
+								combine_after
 								and combine_after_interactive_squash(descriptions, ignore_immut, op_before, op_squash)
 							)
 						then
