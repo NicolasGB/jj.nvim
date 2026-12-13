@@ -497,7 +497,7 @@ function M.diff_history(opts)
 			if range then
 				diff_module.diff_history_revisions({ left = range.left, right = range.right })
 			else
-				utils.notify("Invalid range format. Use `left..right` or `left...right`.", vim.log.levels.ERROR)
+				utils.notify("Invalid range format. Use `left..right`.", vim.log.levels.ERROR)
 			end
 		else
 			terminal.close_terminal_buffer()
@@ -875,7 +875,7 @@ function M.push(opts)
 	-- Save the lop one state to refresh
 	local log_open = terminal.is_log_buffer_open()
 
-	local notify_msg = "Pushing bookmarks `ALL` bookmarks"
+	local notify_msg = "Pushing tracked bookmarks"
 
 	local cmd = { "jj", "git", "push" }
 	if opts.bookmark then
@@ -1481,7 +1481,7 @@ function M.j(args)
 					require("jj.diff").diff_revisions({ left = parts.left, right = parts.right })
 				else
 					utils.notify(
-						"Invalid diff range. Format must be `<left>..<right>` or `<left>...<right>`",
+						"Invalid diff range. Format must be `<left>..<right>`",
 						vim.log.levels.ERROR
 					)
 				end
