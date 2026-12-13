@@ -45,6 +45,7 @@ handling: a default of `["log", "-r", "all()"]` opens the log with those flags.
 | [`rebase`](#rebase) | Ask for a destination and rebase onto it. |
 | [`undo`, `redo`](#undo-redo) | Undo or redo the last operation. |
 | [`split [rev] [flags]`](#split) | Split a change in a floating terminal. |
+| [`squash [flags]`](#squash) | Squash `@`, or other revisions, into a destination. |
 | [`resolve [flags]`](#resolve) | Resolve conflicts. |
 | [`diff [left..right]`](#diff) | Show a diff with the configured backend. |
 | [`diff_history [left..right]`](#diff-history) | Show a history diff with the configured backend. |
@@ -156,6 +157,45 @@ taken as a revision. Filesets are passed to jj as quoted string literals, so cha
 :J split @ src/ --parallel
 :J split qpvuntsm --fileset lua/jj/init.lua --message "first half"
 ```
+
+#### `squash`
+
+Squashes `@` into its parent, like jj, or the revisions you choose into a destination. Descriptions follow the default
+behaviour described on the [squash page](../features/squash#keep-or-combine-descriptions), and jj never opens its own editor:
+when a description is needed, the plugin's [describe editor](../config/keymaps#describe-editor) is used. The log is refreshed
+if it is open.
+
+| Argument | Meaning |
+| --- | --- |
+| `-r <revset>`, `--revision <revset>` | Revisions to squash into their parent. Given once at most. |
+| `-f <revset>`, `--from <revset>` | Revisions to squash from. Can be repeated. |
+| `-t <rev>`, `--into <rev>`, `--to <rev>` | Destination revision. Given once at most. |
+| `-i`, `--interactive` | Choose what to squash in a floating terminal. |
+| `--ignore-immutable` | Allow squashing into or from immutable revisions. |
+| `--combine` | Combine the descriptions of the source and the destination for this command. Plugin only, jj has no such flag. |
+| `-u`, `--use-destination-message` | Keep the description of the destination. |
+| `-m <text>`, `--message <text>` | Use this description for the destination, with no editor. Also works with `-i`, and replaces the destination description even when the squash is partial. Given once at most. |
+
+Options that take a value also accept the `--option=value` form. Without `-r`, `-f` and `-t`, `@` is squashed into its
+parent. These are errors, and nothing runs:
+
+- an empty revset value, or a missing value after an option;
+- `-r` together with `-f` or `-t`;
+- `-m` together with `--combine` or `-u`, or `--combine` together with `-u`;
+- `-r`, `-t` or `-m` given more than once;
+- an unknown option, or a fileset: filesets are not supported.
+
+```vim
+:J squash
+:J squash -u
+:J squash --combine
+:J squash -m "fix: handle the empty case"
+:J squash -r qpvuntsm
+:J squash --from qpvuntsm --from rlvkpnrz --into mzvwutvl
+:J squash -i --message="feat: add the option"
+```
+
+See the [squash page](../features/squash#command) for details.
 
 #### `resolve`
 
