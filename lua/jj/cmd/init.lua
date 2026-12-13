@@ -1562,6 +1562,8 @@ function M.j(args)
 				else
 					M.tag_delete()
 				end
+			elseif remaining_args[1] == "push" then
+				M.tag_push()
 			end
 		end,
 		fetch_pr = function()
