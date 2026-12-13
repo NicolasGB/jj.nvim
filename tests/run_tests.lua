@@ -628,6 +628,24 @@ run_test("build_log_cmd: default opts produces valid command", function()
 	assert_table_equals({ "jj", "log", "--no-pager" }, cmd)
 end)
 
+run_test("special mode keymaps: gj/gk stay mapped in rebase, squash and duplicate modes", function()
+	local jj_cmd = require("jj.cmd")
+	local orig_config = jj_cmd.config
+	jj_cmd.config = vim.tbl_deep_extend("force", {}, jj_cmd.config or {}, {
+		keymaps = { log = { select_next_revision = "gj", select_prev_revision = "gk" } },
+	})
+	local modes = { "rebase", "squash", "squash_interactive", "duplicate" }
+	for _, mode in ipairs(modes) do
+		local lhs = {}
+		for _, km in ipairs(log.get_keymaps_for_mode(mode)) do
+			lhs[km.lhs] = true
+		end
+		assert_equals(true, lhs["gj"] == true, mode .. " maps gj")
+		assert_equals(true, lhs["gk"] == true, mode .. " maps gk")
+	end
+	jj_cmd.config = orig_config
+end)
+
 print("\n=== Running resolve arg parsing tests ===\n")
 
 local cmd = require("jj.cmd")
