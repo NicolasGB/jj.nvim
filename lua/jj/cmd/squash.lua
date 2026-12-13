@@ -329,7 +329,8 @@ end
 --- @field revision? string Revset squashed into its parent (`-r`, then `(revision)-` is the destination). Exclusive with `from`
 --- @field from? string Revset of the sources (`-f`)
 --- @field into? string Revset of the destination (`-t`), required with `from`
---- @field mode jj.cmd.squash.description_mode What happens to the descriptions, already resolved
+--- @field mode jj.cmd.squash.description_mode What happens to the descriptions, already resolved (ignored with `message`)
+--- @field message? string Explicit description of the squashed revision, passed as `--message=`: nothing is read nor asked
 --- @field interactive? boolean Pick the changes in a floating terminal (`--interactive`)
 --- @field ignore_immutable? boolean Pass `--ignore-immutable`
 --- @field what string What is squashed, for notifications and errors (e.g. "`a` into `b`")
@@ -352,7 +353,7 @@ end
 --- editor. Interactive squashes run in a floating terminal and combine the descriptions afterwards.
 --- @param opts jj.cmd.squash.run_opts
 function M.run(opts)
-	local description_mode = opts.mode
+	local description_mode = not opts.message and opts.mode or nil
 	local interactive = opts.interactive
 	local refresh = opts.refresh
 	local messages = opts.messages
@@ -368,7 +369,9 @@ function M.run(opts)
 	if opts.ignore_immutable and opts.revision then
 		table.insert(cmd, "--ignore-immutable")
 	end
-	if description_mode == "destination" then
+	if opts.message then
+		table.insert(cmd, "--message=" .. opts.message)
+	elseif description_mode == "destination" then
 		-- Keep the destination's description, drop the squashed ones
 		table.insert(cmd, "-u")
 	end

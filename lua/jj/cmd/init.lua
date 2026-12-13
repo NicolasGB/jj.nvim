@@ -460,19 +460,65 @@ function M.edit()
 	end)
 end
 
--- Jujutsu squash
-function M.squash()
+--- @class jj.cmd.squash_opts
+--- @field revision? string Revset squashed into its parent (`-r`). Exclusive with `from` and `into`
+--- @field from? string Revset of the revisions to squash (`-f`), defaults to `@`
+--- @field into? string Revset of the destination (`-t`), defaults to `@`
+--- @field interactive? boolean Pick the changes to squash in a floating terminal (`--interactive`)
+--- @field combine? boolean true combines the descriptions, false keeps the destination's, nil uses the configured description mode
+--- @field message? string Explicit description of the result, no editor is opened. Takes precedence over `combine`
+--- @field ignore_immutable? boolean Pass `--ignore-immutable`
+
+-- Jujutsu squash, like `jj squash`: @ into its parent unless told otherwise.
+-- jj never opens its own editor: descriptions are decided here, with the description editor if needed
+--- @param opts? jj.cmd.squash_opts
+function M.squash(opts)
 	if not utils.ensure_jj() then
 		return
 	end
+	opts = opts or {}
 
-	local cmd = { "jj", "squash" }
-	runner.execute_async(cmd, function()
-		utils.notify("Command `squash` was succesful.", vim.log.levels.INFO)
-		if terminal.is_log_buffer_open() then
-			M.log()
+	if opts.revision and (opts.from or opts.into) then
+		utils.notify("Squash: `revision` can't be combined with `from` or `into`.", vim.log.levels.ERROR)
+		return
+	end
+
+	local squash = require("jj.cmd.squash")
+	local run_opts = {
+		message = opts.message,
+		interactive = opts.interactive,
+		ignore_immutable = opts.ignore_immutable,
+		title = "Squash Interactive",
+	}
+	if opts.combine == nil then
+		run_opts.mode = squash.description_mode()
+	else
+		run_opts.mode = opts.combine and "combine" or "destination"
+	end
+
+	local what
+	if opts.from or opts.into then
+		run_opts.from = opts.from or "@"
+		run_opts.into = opts.into or "@"
+		what = string.format("`%s` into `%s`", run_opts.from, run_opts.into)
+	else
+		run_opts.revision = opts.revision or "@"
+		what = string.format("`%s` into its parent", run_opts.revision)
+	end
+	run_opts.what = what
+	run_opts.messages = {
+		success = "Command `squash` was succesful.",
+		cancelled = string.format("Cancelled squashing %s", what),
+		error = "Failed to squash",
+	}
+	-- Only touch the log when it is open: the description editor must not open it otherwise
+	if terminal.is_log_buffer_open() then
+		run_opts.refresh = function()
+			M.log({})
 		end
-	end, "Failed to squash")
+	end
+
+	squash.run(run_opts)
 end
 
 --- @class jj.cmd.diff_opts
