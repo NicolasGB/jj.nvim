@@ -98,11 +98,11 @@ With no options, `:J squash` squashes the working copy (`@`) into its parent, li
 | `--ignore-immutable` | Allow squashing into or from an immutable revision. |
 | `--combine` | Combine the descriptions for this squash. |
 | `-u`, `--use-destination-message` | Keep the description of the destination for this squash. |
-| `-m`, `--message <text>` | Use this description. Nothing is asked. Quote it if it has spaces. |
+| `-m`, `--message <text>` | Use this description. Nothing is asked. Quote it if it has spaces. Like in jj, it also works with `-i`, and then replaces the description of the destination even if only some changes are moved. |
 
 The long options also accept the `--option=value` form. Without `--combine` or `-u`, the default behaviour applies. `--combine` is the only option that jj does not have.
 
-Conflicting options (for example `-m` with `--combine`, `-u` or `-i`, or `--combine` with `-u`), unknown options, filesets and missing values show an error and nothing is run.
+Conflicting options (for example `-m` with `--combine` or `-u`, or `--combine` with `-u`), unknown options, filesets and missing values show an error and nothing is run.
 
 ```vim
 :J squash

@@ -1515,9 +1515,6 @@ function M.parse_squash_args(args)
 		if opts.combine ~= nil then
 			return nil, "--message can't be used with --combine or --use-destination-message"
 		end
-		if opts.interactive then
-			return nil, "--message can't be used with --interactive"
-		end
 	end
 
 	return opts, nil

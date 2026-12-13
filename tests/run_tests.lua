@@ -2238,6 +2238,10 @@ run_test("parse_squash_args: message forms, allowing a leading dash", function()
 	assert_table_equals({ message = "x=y" }, cmd.parse_squash_args({ "--message=x=y" }))
 end)
 
+run_test("parse_squash_args: message with interactive, like jj", function()
+	assert_table_equals({ message = "- msg", interactive = true }, cmd.parse_squash_args({ "-i", "-m", "- msg" }))
+end)
+
 run_test("parse_squash_args: revisions, from (repeatable), into and flags", function()
 	assert_table_equals({ revision = "abc" }, cmd.parse_squash_args({ "-r", "abc" }))
 	assert_table_equals({ revision = "abc" }, cmd.parse_squash_args({ "--revision=abc" }))
@@ -2254,7 +2258,6 @@ run_test("parse_squash_args: errors on conflicting flags", function()
 		{ "-r", "a", "-t", "b" },
 		{ "-m", "x", "--combine" },
 		{ "-m", "x", "-u" },
-		{ "-m", "x", "-i" },
 		{ "--combine", "-u" },
 		{ "-t", "a", "-t", "b" },
 	}
