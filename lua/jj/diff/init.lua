@@ -33,7 +33,6 @@ local utils = require("jj.utils")
 
 ---@class jj.diff.config
 ---@field backend? jj.diff.backend
----@field backends? table<string, table>
 
 ---@class jj.diff.diff_opts
 ---@field rev string the revision to diff against
