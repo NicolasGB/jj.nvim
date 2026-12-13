@@ -25,7 +25,7 @@ M.config = {
 		snacks = {},
 	},
 	editor = {
-		auto_insert = false,
+		auto_insert = true,
 		window = {
 			type = "hsplit",
 			split_size = 0.5,

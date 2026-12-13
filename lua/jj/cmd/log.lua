@@ -1263,13 +1263,13 @@ function M.summary_keymaps(revset)
 			modes = { "n" },
 			handler = M.handle_summary_edit,
 			args = { revset, true },
-			opts = { desc = "Edit revision (ignore immutability) and open file" },
+			desc = "Edit revision (ignore immutability) and open file",
 		},
 		edit_file = {
 			modes = { "n" },
 			handler = M.handle_summary_file_edit,
 			args = { revset, true },
-			opts = { desc = "Read revision in buffer like `Jedit`" },
+			desc = "Open file as it was in revision in a new tab",
 		},
 	}
 	return cmd.resolve_keymaps_from_specs(keymaps, specs)
@@ -1484,22 +1484,22 @@ function M.log_keymaps()
 			modes = { "n" },
 		},
 		rebase = {
-			desc = "Rebase bookmark(s)",
+			desc = "Rebase revision(s)",
 			handler = M.handle_log_rebase,
 			modes = { "n", "v" },
 		},
 		squash = {
-			desc = "Squash bookmark(s)",
+			desc = "Squash revision(s)",
 			handler = M.handle_log_squash,
 			modes = { "n", "v" },
 		},
 		squash_interactive = {
-			desc = "Squash bookmark(s) interactively",
+			desc = "Squash revision(s) interactively",
 			handler = M.handle_log_squash_interactive,
 			modes = { "n", "v" },
 		},
 		duplicate = {
-			desc = "Duplicate bookmark(s)",
+			desc = "Duplicate revision(s)",
 			handler = M.handle_log_duplicate,
 			modes = { "n", "v" },
 		},
@@ -1652,7 +1652,7 @@ function M.squash_keymaps(interactive)
 			modes = { "n" },
 		},
 		into_immutable = {
-			desc = "Squash onto (-i) the revision under cursor (ignores immutability)",
+			desc = "Squash into (-t) the revision under cursor (--ignore-immutable)",
 			handler = M.handle_squash_execute,
 			args = { "into", true, interactive },
 			modes = { "n" },
@@ -1716,7 +1716,7 @@ function M.duplicate_keymaps()
 			modes = { "n" },
 		},
 		exit_mode = {
-			desc = "Exit normal to normal mode",
+			desc = "Exit duplicate to normal mode",
 			handler = M.exit_special_mode,
 			args = { "Duplication" },
 			modes = { "n" },

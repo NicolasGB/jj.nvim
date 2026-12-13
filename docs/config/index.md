@@ -50,7 +50,7 @@ require("jj").setup({
   -- The describe/commit message editor buffer.
   editor = {
     -- true: enter insert mode when the description is empty, stay in normal mode otherwise.
-    auto_insert = false,
+    auto_insert = true,
     window = {
       type = "hsplit",        -- "hsplit" | "vsplit" | "floating" | "tab"
       split_size = 0.5,       -- fraction of the height (hsplit) or width (vsplit)
@@ -217,7 +217,7 @@ Options of the buffer used to write descriptions. It opens for `:J describe` and
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `auto_insert` | `boolean` | `false` | Start in insert mode when the description is empty. A change that already has a description opens in normal mode. |
+| `auto_insert` | `boolean` | `true` | Start in insert mode when the description is empty. A change that already has a description opens in normal mode. Set it to `false` to always open in normal mode. |
 | `window.type` | `"hsplit"`, `"vsplit"`, `"floating"` or `"tab"` | `"hsplit"` | Where the editor opens. |
 | `window.split_size` | `number` | `0.5` | Size of the split as a fraction of the screen: height for `hsplit`, width for `vsplit`. |
 | `window.floating_width` | `number` | `0.99` | Width of the floating window as a fraction of the screen. |
