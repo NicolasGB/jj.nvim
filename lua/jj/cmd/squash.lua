@@ -1,4 +1,4 @@
---- @class jj.cmd.squash
+--- @class jj.cmd.squash_module
 local M = {}
 
 local utils = require("jj.utils")
@@ -433,7 +433,9 @@ function M.run(opts)
 	local descriptions = nil
 	if description_mode == "combine" then
 		local reason
-		descriptions, reason = get_squash_descriptions(sources_revset, destination_revset)
+		-- Invariant: callers give either `revision` or both `from` and `into`, so both revsets are set
+		descriptions, reason =
+			get_squash_descriptions(sources_revset --[[@as string]], destination_revset --[[@as string]])
 		if not descriptions then
 			utils.notify(string.format("Cannot squash %s: %s", opts.what, reason), vim.log.levels.ERROR)
 			if opts.on_abort then
@@ -454,7 +456,8 @@ function M.run(opts)
 		if opts.on_editor then
 			opts.on_editor()
 		end
-		squash_in_description_editor(cmd, descriptions, opts.what, refresh)
+		-- combine_needed implies descriptions was read above
+		squash_in_description_editor(cmd, descriptions --[[@as jj.cmd.squash.descriptions]], opts.what, refresh)
 		return
 	end
 
@@ -503,8 +506,9 @@ function M.run(opts)
 					if
 						not (
 							combine_after
+							-- combine_after implies descriptions was read above
 							and combine_after_interactive_squash(
-								descriptions,
+								descriptions --[[@as jj.cmd.squash.descriptions]],
 								opts.ignore_immutable,
 								op_before,
 								op_squash,
