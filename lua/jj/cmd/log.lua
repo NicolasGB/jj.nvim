@@ -1043,6 +1043,13 @@ local function squash_description_mode(alt)
 	return configured
 end
 
+--- Human readable label of the description behaviour, for keymap descriptions.
+--- @param alt boolean|nil
+--- @return string
+local function squash_description_label(alt)
+	return squash_description_mode(alt) == "combine" and "combine descriptions" or "keep destination description"
+end
+
 --- @class jj.cmd.log.squash_descriptions
 --- @field destination jj.utils.change_description
 --- @field sources jj.utils.change_description[] Only the squashed revisions that have a description
@@ -1740,14 +1747,35 @@ function M.log_keymaps()
 			modes = { "n", "v" },
 		},
 		quick_squash = {
-			desc = "Squash the bookmark under the cursor into its parent (-r) keeping parent's message (-u), always ignores immutability",
+			desc = ("Squash the revision under the cursor into its parent (%s), ignoring immutability"):format(
+				squash_description_label(false)
+			),
 			handler = M.handle_log_quick_squash,
+			args = { false, false },
+			modes = { "n" },
+		},
+		quick_squash_alt = {
+			desc = ("Squash the revision under the cursor into its parent (%s), ignoring immutability"):format(
+				squash_description_label(true)
+			),
+			handler = M.handle_log_quick_squash,
+			args = { false, true },
 			modes = { "n" },
 		},
 		quick_interactive_squash = {
-			desc = "Squash the bookmark under the cursor into its parent (-r) keeping parent's message (-u), always ignores immutability, but opens an interactive prompt",
+			desc = ("Interactively squash the revision under the cursor into its parent (%s), ignoring immutability"):format(
+				squash_description_label(false)
+			),
 			handler = M.handle_log_quick_squash,
-			args = { true },
+			args = { true, false },
+			modes = { "n" },
+		},
+		quick_interactive_squash_alt = {
+			desc = ("Interactively squash the revision under the cursor into its parent (%s), ignoring immutability"):format(
+				squash_description_label(true)
+			),
+			handler = M.handle_log_quick_squash,
+			args = { true, true },
 			modes = { "n" },
 		},
 		summary = {
@@ -1882,15 +1910,31 @@ function M.squash_keymaps(interactive)
 	--- @type jj.cmd.keymap_specs
 	local spec = {
 		into = {
-			desc = "Squash into (-t) the revision under cursor",
+			desc = ("Squash into (-t) the revision under cursor (%s)"):format(squash_description_label(false)),
 			handler = M.handle_squash_execute,
-			args = { "into", false, interactive },
+			args = { "into", false, interactive, false },
 			modes = { "n" },
 		},
 		into_immutable = {
-			desc = "Squash into (-t) the revision under cursor (--ignore-immutable)",
+			desc = ("Squash into (-t) the revision under cursor (%s, --ignore-immutable)"):format(
+				squash_description_label(false)
+			),
 			handler = M.handle_squash_execute,
-			args = { "into", true, interactive },
+			args = { "into", true, interactive, false },
+			modes = { "n" },
+		},
+		into_alt = {
+			desc = ("Squash into (-t) the revision under cursor (%s)"):format(squash_description_label(true)),
+			handler = M.handle_squash_execute,
+			args = { "into", false, interactive, true },
+			modes = { "n" },
+		},
+		into_immutable_alt = {
+			desc = ("Squash into (-t) the revision under cursor (%s, --ignore-immutable)"):format(
+				squash_description_label(true)
+			),
+			handler = M.handle_squash_execute,
+			args = { "into", true, interactive, true },
 			modes = { "n" },
 		},
 		exit_mode = {

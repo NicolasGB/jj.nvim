@@ -63,6 +63,8 @@ local resolve_module = require("jj.cmd.resolve")
 --- @field squash_mode? jj.cmd.squash.keymaps
 --- @field quick_squash? string|string[]
 --- @field quick_interactive_squash? string|string[]
+--- @field quick_squash_alt? string|string[] Like `quick_squash`, with the opposite of `cmd.squash.description_mode`
+--- @field quick_interactive_squash_alt? string|string[] Like `quick_interactive_squash`, with the opposite of `cmd.squash.description_mode` (unbound by default)
 --- @field summary? string|string[]
 --- @field summary_tooltip? jj.cmd.summary_tooltip.keymaps
 --- @field tag_set? string|string[]
@@ -96,6 +98,8 @@ local resolve_module = require("jj.cmd.resolve")
 --- @class jj.cmd.squash.keymaps
 --- @field into? string|string[]
 --- @field into_immutable? string|string[]
+--- @field into_alt? string|string[] Like `into`, with the opposite of `cmd.squash.description_mode`
+--- @field into_immutable_alt? string|string[] Like `into_immutable`, with the opposite of `cmd.squash.description_mode`
 --- @field exit_mode? string|string[]
 
 --- @class jj.cmd.summary_tooltip.keymaps
@@ -231,10 +235,13 @@ M.config = {
 			squash_mode = {
 				into = "<CR>",
 				into_immutable = "<S-CR>",
+				into_alt = "m",
+				into_immutable_alt = "<S-m>",
 				exit_mode = { "<Esc>", "<C-c>" },
 			},
 			quick_squash = "<S-s>",
 			quick_interactive_squash = "<S-i><S-s>",
+			quick_squash_alt = "gs",
 			duplicate = "<C-y>",
 			duplicate_mode = {
 				onto = { "<CR>", "o" },
