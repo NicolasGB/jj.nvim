@@ -2068,6 +2068,30 @@ do
 	setup_with("auto")
 end
 
+do
+	local picker = require("jj.picker")
+
+	run_test("picker.use_snacks: false when snacks = false", function()
+		local saved = picker.config
+		picker.config = { snacks = false }
+		package.loaded["snacks"] = {}
+		local result = picker.use_snacks()
+		package.loaded["snacks"] = nil
+		picker.config = saved
+		assert_equals(false, result)
+	end)
+
+	run_test("picker.use_snacks: true when snacks.nvim is available", function()
+		local saved = picker.config
+		picker.config = { snacks = {} }
+		package.loaded["snacks"] = {}
+		local result = picker.use_snacks()
+		package.loaded["snacks"] = nil
+		picker.config = saved
+		assert_equals(true, result)
+	end)
+end
+
 -- Print summary
 print(string.format("\n=== Test Summary ==="))
 print(string.format("Passed: %d", tests_passed))
