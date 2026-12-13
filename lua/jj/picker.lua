@@ -63,6 +63,16 @@ end
 
 M.resolve_conflict = resolve_conflict
 
+--- Whether the snacks picker should be used: disabled by `snacks = false`,
+--- otherwise only when snacks.nvim is installed.
+--- @return boolean
+function M.use_snacks()
+	if not M.config.snacks then
+		return false
+	end
+	return (pcall(require, "snacks"))
+end
+
 --- Initializes the picker
 --- @param opts jj.picker.config
 function M.setup(opts)
@@ -123,7 +133,7 @@ function M.status()
 		return utils.notify("`Picker`: No diffs found", vim.log.levels.INFO)
 	end
 
-	if M.config.snacks then
+	if M.use_snacks() then
 		require("jj.picker.snacks").status(M.config, files)
 	else
 		vim.ui.select(files, {
@@ -212,7 +222,7 @@ function M.file_history()
 		return utils.notify("`Picker`: No file history found", vim.log.levels.INFO)
 	end
 
-	if M.config.snacks then
+	if M.use_snacks() then
 		require("jj.picker.snacks").file_log_history(M.config, log_lines)
 	else
 		vim.ui.select(log_lines, {
@@ -295,7 +305,7 @@ function M.conflict()
 		return utils.notify("`Picker`: No conflicts found", vim.log.levels.INFO)
 	end
 
-	if M.config.snacks then
+	if M.use_snacks() then
 		require("jj.picker.snacks").conflict(M.config, conflicts)
 	else
 		-- Otherwise, use the default vim.ui.select to choose a conflicted revision
@@ -366,7 +376,7 @@ function M.conflict_sections()
 		return utils.notify("`Picker`: No conflicts found in the current revision", vim.log.levels.INFO)
 	end
 
-	if M.config.snacks then
+	if M.use_snacks() then
 		require("jj.picker.snacks").conflict_sections(M.config, sections)
 	else
 		-- Otherwise, use the default vim.ui.select to navigate to a conflict
