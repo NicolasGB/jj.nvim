@@ -63,6 +63,14 @@ end
 print("\n=== Running parser tests ===\n")
 
 -- Test cases
+run_test("args.split keeps quoted arguments together", function()
+	assert_table_equals({ "split", "--message", "two words", "abc" }, jj_args.split('split --message "two words" abc'))
+	assert_table_equals({ "split", "--message", "a b" }, jj_args.split("split --message 'a b'"))
+	assert_table_equals({ "describe", "" }, jj_args.split('describe ""'))
+	assert_table_equals({ "a", 'say "hi"' }, jj_args.split([[a "say \"hi\""]]))
+	assert_table_equals({}, jj_args.split("   "))
+end)
+
 run_test("parses simple diamond symbol", function()
 	local line = "◆ abc123 my commit message"
 	assert_equals("abc123", parser.get_revset(line))

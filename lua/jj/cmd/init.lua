@@ -1365,7 +1365,7 @@ function M.j(args)
 	end
 
 	if type(args) == "string" then
-		cmd = vim.split(args, "%s+")
+		cmd = require("jj.core.args").split(args)
 	elseif cmd == nil then
 		-- If a cmd hasn't been parsed make the cmd the whole args
 		cmd = args
@@ -1566,7 +1566,8 @@ end
 -- Handle J command with subcommands and direct jj passthrough
 --- @param opts table Command options from nvim_create_user_command
 local function handle_j_command(opts)
-	M.j(opts.fargs)
+	-- fargs only splits on whitespace, so quotes would be kept as literal text
+	M.j(require("jj.core.args").split(opts.args or ""))
 end
 
 -- Register the J and Jdiff commands
