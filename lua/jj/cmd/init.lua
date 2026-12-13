@@ -1021,6 +1021,11 @@ function M.commit(description)
 	})
 
 	editor.open_editor(text, nil, function(buf_lines)
+		-- The editor was closed without ever being written
+		if not buf_lines then
+			utils.notify("Commit cancelled, nothing was written", vim.log.levels.INFO)
+			return
+		end
 		local trimmed_description = utils.extract_description_from_describe(buf_lines)
 		if not trimmed_description then
 			utils.notify("Description cannot be empty", vim.log.levels.ERROR)
