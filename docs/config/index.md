@@ -388,7 +388,7 @@ require("jj").setup({
 
 ### `squash.description_mode`
 
-Type `"destination"` or `"combine"`, default `"destination"`. It sets what happens to the descriptions when you squash from the log buffer (squash mode, interactive squash mode, quick squash and quick interactive squash). It does not change `:J squash`.
+Type `"destination"` or `"combine"`, default `"destination"`. It sets what happens to the descriptions when you squash from the log buffer (squash mode, interactive squash mode, quick squash and quick interactive squash). It is also the default of `:J squash` and of `require("jj.cmd").squash()`, which use it when none of `--combine`, `-u`, `-m` or the matching Lua options is given.
 
 | Value | Behaviour |
 | --- | --- |

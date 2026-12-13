@@ -47,7 +47,7 @@ When revisions are squashed, jj has to decide what happens to their descriptions
 - If only one of the involved revisions has a description, it is kept without asking. Squashing a described revision into a destination with an empty description keeps the description of the source.
 - If more than one of them has a description, the description editor opens, the same one as [describe](./describe). It is pre-filled with the description of the destination, then the ones of the squashed revisions. Edit the result and write the buffer (`:w`) to run the squash. Close the editor without writing to cancel the squash. Lines starting with `JJ:` are removed. jj never opens its own editor.
 
-The default behaviour is set in [Configuration](#configuration). It applies to squash mode, interactive squash mode and the quick squash keys.
+The default behaviour is set in [Configuration](#configuration). It applies to squash mode, interactive squash mode, the quick squash keys, `:J squash` and the Lua `squash()`.
 
 Every squash key has an alternative that does the opposite of what is configured, for that one squash only:
 
