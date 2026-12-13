@@ -1,0 +1,9 @@
+# Isolated jj config used for every demo recording.
+# JJ_CONFIG points here, so the recorder's own jj config is never read.
+[user]
+name = "Demo User"
+email = "demo@example.com"
+
+[ui]
+paginate = "never"
+default-command = "log"
