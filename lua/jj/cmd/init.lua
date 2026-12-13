@@ -1434,6 +1434,95 @@ function M.parse_resolve_args(args)
 	return opts, nil
 end
 
+--- Parse arguments passed to `:J squash`
+--- @param args string[]
+--- @return jj.cmd.squash_opts|nil opts
+--- @return string|nil err
+function M.parse_squash_args(args)
+	local opts = {} --[[@as jj.cmd.squash_opts]]
+	local froms = {}
+	local use_destination = false
+
+	-- Value options: name (as it is shown in errors), long names, short name
+	local value_flags = {
+		["-r"] = "revision",
+		["--revision"] = "revision",
+		["-f"] = "from",
+		["--from"] = "from",
+		["-t"] = "into",
+		["--into"] = "into",
+		["--to"] = "into",
+		["-m"] = "message",
+		["--message"] = "message",
+	}
+
+	local i = 1
+	while i <= #args do
+		local arg = args[i]
+		local flag, value = arg, nil
+		local eq = arg:match("^%-%-[^=]+()=")
+		if eq then
+			flag, value = arg:sub(1, eq - 1), arg:sub(eq + 1)
+		end
+
+		local key = value_flags[flag]
+		if key then
+			if value == nil then
+				value = args[i + 1]
+				-- A message may start with a dash (e.g. a markdown bullet)
+				if value == nil or (key ~= "message" and value:sub(1, 1) == "-") then
+					return nil, string.format("Missing value for %s", flag)
+				end
+				i = i + 1
+			end
+			if key == "from" then
+				table.insert(froms, value)
+			elseif opts[key] ~= nil then
+				return nil, string.format("%s given more than once", flag)
+			else
+				opts[key] = value
+			end
+		elseif arg == "--combine" then
+			opts.combine = true
+		elseif arg == "-u" or arg == "--use-destination-message" then
+			use_destination = true
+		elseif arg == "-i" or arg == "--interactive" then
+			opts.interactive = true
+		elseif arg == "--ignore-immutable" then
+			opts.ignore_immutable = true
+		elseif arg:sub(1, 1) == "-" and arg ~= "-" then
+			return nil, string.format("Unknown option: %s", arg)
+		else
+			return nil, string.format("Unexpected argument: %s (filesets are not supported)", arg)
+		end
+
+		i = i + 1
+	end
+
+	if #froms > 0 then
+		opts.from = table.concat(froms, " | ")
+	end
+	if use_destination then
+		if opts.combine then
+			return nil, "--combine can't be used with --use-destination-message"
+		end
+		opts.combine = false
+	end
+	if opts.revision and (opts.from or opts.into) then
+		return nil, "--revision can't be used with --from or --into"
+	end
+	if opts.message then
+		if opts.combine ~= nil then
+			return nil, "--message can't be used with --combine or --use-destination-message"
+		end
+		if opts.interactive then
+			return nil, "--message can't be used with --interactive"
+		end
+	end
+
+	return opts, nil
+end
+
 --- @param args string|string[] jj command arguments
 function M.j(args)
 	if not utils.ensure_jj() then
@@ -1501,6 +1590,14 @@ function M.j(args)
 		end,
 		log = function()
 			M.log({ raw_flags = #remaining_args > 0 and remaining_args or nil })
+		end,
+		squash = function()
+			local opts, err = M.parse_squash_args(remaining_args)
+			if not opts then
+				utils.notify(string.format("Squash: %s", err), vim.log.levels.ERROR)
+				return
+			end
+			M.squash(opts)
 		end,
 		split = function()
 			local opts = {

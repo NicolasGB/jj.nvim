@@ -1197,7 +1197,11 @@ window_test("skips pinned, diff, help and floating windows", function()
 	vim.cmd("vnew")
 	vim.bo.buftype = "help"
 	local float = vim.api.nvim_open_win(vim.api.nvim_create_buf(false, true), true, {
-		relative = "editor", width = 10, height = 3, row = 0, col = 0,
+		relative = "editor",
+		width = 10,
+		height = 3,
+		row = 0,
+		col = 0,
 	})
 	assert_equals(false, window.is_editor(pinned))
 	assert_equals(false, window.is_editor(diff_win))
@@ -1301,11 +1305,13 @@ local function summary_edit_test(name, scenario)
 			vim.cmd("vnew")
 			local other = vim.api.nvim_get_current_win()
 			local _, log_win = require("jj.core.buffer").create({
-				split = "horizontal", win_options = { winfixbuf = true },
+				split = "horizontal",
+				win_options = { winfixbuf = true },
 			})
 			window.set_origin(log_win, origin)
 			local tooltip_buf, tooltip_win = require("jj.core.buffer").create_float({
-				enter = true, win_options = { winfixbuf = true },
+				enter = true,
+				win_options = { winfixbuf = true },
 			})
 			terminal.state.tooltip_buf = tooltip_buf
 			local path = vim.fn.tempname() .. " summary file.txt"
@@ -1316,7 +1322,9 @@ local function summary_edit_test(name, scenario)
 				cmd = args
 				callback = on_success
 			end
-			utils.is_change_immutable = function() return false end
+			utils.is_change_immutable = function()
+				return false
+			end
 			utils.reload_changed_file_buffers = function() end
 			utils.notify = function() end
 			terminal.close_tooltip = function()
@@ -1464,9 +1472,15 @@ for _, backend in ipairs({ "codediff", "diffview" }) do
 			package.loaded.jj = {
 				config = { terminal = { window = { type = "hsplit" } }, diff = { backend = backend } },
 			}
-			utils.has_dependency = function() return true end
-			utils.get_commit_id = function() return "abc123" end
-			utils.normalize_relative_path = function(path) return path end
+			utils.has_dependency = function()
+				return true
+			end
+			utils.get_commit_id = function()
+				return "abc123"
+			end
+			utils.normalize_relative_path = function(path)
+				return path
+			end
 			local launches = 0
 			vim.api.nvim_create_user_command(commands[1], function()
 				launches = launches + 1
@@ -1507,10 +1521,38 @@ end
 
 -- Diffview's adapters read a history range from different flags.
 for _, case in ipairs({
-	{ name = "the Jujutsu adapter", vcs = { get_adapter = function() return nil, { config_key = "jj" } end }, flag = "--revisions" },
-	{ name = "the Git adapter", vcs = { get_adapter = function() return nil, { config_key = "git" } end }, flag = "--range" },
-	{ name = "no adapter", vcs = { get_adapter = function() return "not a repo", nil end }, flag = "--range" },
-	{ name = "a failing adapter lookup", vcs = { get_adapter = function() error("lookup failed") end }, flag = "--range" },
+	{
+		name = "the Jujutsu adapter",
+		vcs = {
+			get_adapter = function()
+				return nil, { config_key = "jj" }
+			end,
+		},
+		flag = "--revisions",
+	},
+	{
+		name = "the Git adapter",
+		vcs = {
+			get_adapter = function()
+				return nil, { config_key = "git" }
+			end,
+		},
+		flag = "--range",
+	},
+	{ name = "no adapter", vcs = {
+		get_adapter = function()
+			return "not a repo", nil
+		end,
+	}, flag = "--range" },
+	{
+		name = "a failing adapter lookup",
+		vcs = {
+			get_adapter = function()
+				error("lookup failed")
+			end,
+		},
+		flag = "--range",
+	},
 	{ name = "a Diffview without get_adapter", vcs = {}, flag = "--range" },
 }) do
 	run_test("diffview: history passes the range in " .. case.flag .. " with " .. case.name, function()
@@ -1520,8 +1562,12 @@ for _, case in ipairs({
 		local history_args
 		local ok, err = pcall(function()
 			package.loaded["diffview.vcs"] = case.vcs
-			utils.has_dependency = function() return true end
-			utils.get_commit_id = function(rev) return rev end
+			utils.has_dependency = function()
+				return true
+			end
+			utils.get_commit_id = function(rev)
+				return rev
+			end
 			vim.api.nvim_create_user_command("DiffviewFileHistory", function(command)
 				history_args = command.args
 			end, { nargs = "*" })
@@ -1552,9 +1598,15 @@ window_test("native diff uses the captured origin after floating status closes",
 		package.loaded.jj = {
 			config = { terminal = { window = { type = "floating" } }, diff = { backend = "native" } },
 		}
-		utils.ensure_jj = function() return true end
-		utils.resolve_revision_id = function() return "native-routing-test" end
-		utils.normalize_relative_path = function(path) return path end
+		utils.ensure_jj = function()
+			return true
+		end
+		utils.resolve_revision_id = function()
+			return "native-routing-test"
+		end
+		utils.normalize_relative_path = function(path)
+			return path
+		end
 		file.get_file_content = function(_, _, enc)
 			return { "old content" }, true, true, enc, false
 		end
@@ -1565,7 +1617,8 @@ window_test("native diff uses the captured origin after floating status closes",
 		local other_buf = vim.api.nvim_get_current_buf()
 		vim.api.nvim_set_current_win(origin)
 		local status_buf, status_win = require("jj.core.buffer").create_float({
-			enter = true, win_options = { winfixbuf = true },
+			enter = true,
+			win_options = { winfixbuf = true },
 		})
 		vim.api.nvim_buf_set_lines(status_buf, 0, -1, false, { "M lua/jj/core/window.lua" })
 		terminal.close_floating_buffer = function()
@@ -1574,8 +1627,10 @@ window_test("native diff uses the captured origin after floating status closes",
 		end
 		require("jj.cmd.status").handle_diff_file()
 		assert_equals(true, vim.wo[origin].diff)
-		assert_equals(vim.fn.fnamemodify("lua/jj/core/window.lua", ":p"),
-			vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(origin)))
+		assert_equals(
+			vim.fn.fnamemodify("lua/jj/core/window.lua", ":p"),
+			vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(origin))
+		)
 		assert_equals(other_buf, vim.api.nvim_win_get_buf(other))
 		assert_equals(false, vim.wo[other].diff)
 		assert_equals(3, #vim.api.nvim_tabpage_list_wins(0), "two editor windows plus the revision side")
@@ -1603,9 +1658,15 @@ run_test(":J diff with a range opens the diff without a notification", function(
 	local commands, notifications = {}, {}
 	local ok, err = pcall(function()
 		package.loaded.jj = { config = { diff = { backend = "native" } } }
-		utils.ensure_jj = function() return true end
-		utils.notify = function(message) table.insert(notifications, message) end
-		terminal.run_floating = function(cmd) table.insert(commands, cmd) end
+		utils.ensure_jj = function()
+			return true
+		end
+		utils.notify = function(message)
+			table.insert(notifications, message)
+		end
+		terminal.run_floating = function(cmd)
+			table.insert(commands, cmd)
+		end
 		require("jj.diff.native")
 		require("jj.cmd").j({ "diff", "base..target" })
 		assert_table_equals({ { "jj", "diff", "-f", "base", "-t", "target", "--quiet", "--no-pager" } }, commands)
@@ -1637,12 +1698,22 @@ do
 		local saved_floating = terminal.run_floating
 		local commands = {}
 		package.loaded.jj = { config = { diff = { backend = backend } } }
-		utils.has_dependency = function() return true end
-		utils.ensure_jj = function() return true end
-		utils.get_commit_id = function(rev) return rev end
-		utils.get_current_commit_id = function() return "working-copy" end
+		utils.has_dependency = function()
+			return true
+		end
+		utils.ensure_jj = function()
+			return true
+		end
+		utils.get_commit_id = function(rev)
+			return rev
+		end
+		utils.get_current_commit_id = function()
+			return "working-copy"
+		end
 		utils.notify = function() end
-		terminal.run_floating = function(cmd) table.insert(commands, table.concat(cmd, " ")) end
+		terminal.run_floating = function(cmd)
+			table.insert(commands, table.concat(cmd, " "))
+		end
 		for _, name in ipairs(ui_commands) do
 			vim.api.nvim_create_user_command(name, function(command)
 				table.insert(commands, name .. " " .. command.args)
@@ -1683,9 +1754,15 @@ do
 			terminal.state.buf = buf
 			return buf
 		end
-		terminal.is_log_buffer_open = function() return false end
-		vim.fn.mode = function() return "V" end
-		vim.fn.line = function(mark) return mark == "v" and 1 or #lines end
+		terminal.is_log_buffer_open = function()
+			return false
+		end
+		vim.fn.mode = function()
+			return "V"
+		end
+		vim.fn.line = function(mark)
+			return mark == "v" and 1 or #lines
+		end
 		local ok, err = pcall(function()
 			log.log(log_opts)
 			callback(log)
@@ -1702,7 +1779,10 @@ do
 	end
 
 	local expected = {
-		native = { diff = "jj diff -f base -t target --quiet --no-pager", show = "jj show -r target --quiet --no-pager" },
+		native = {
+			diff = "jj diff -f base -t target --quiet --no-pager",
+			show = "jj show -r target --quiet --no-pager",
+		},
 		diffview = {
 			diff = "DiffviewOpen base..target",
 			show = "DiffviewOpen target-..target",
@@ -1718,7 +1798,11 @@ do
 		{ name = "a newest-first log", opts = {}, reversed = false },
 		{ name = "a log with the reversed option", opts = { reversed = true }, reversed = true },
 		{ name = "a log with a raw --reversed flag", opts = { raw_flags = { "--reversed" } }, reversed = true },
-		{ name = "a log of a fileset named --reversed", opts = { raw_flags = { "--", "--reversed" } }, reversed = false },
+		{
+			name = "a log of a fileset named --reversed",
+			opts = { raw_flags = { "--", "--reversed" } },
+			reversed = false,
+		},
 	}
 
 	for _, backend in ipairs({ "native", "diffview", "codediff" }) do
@@ -1771,35 +1855,49 @@ do
 		end)
 
 		for _, case in ipairs(logs) do
-			run_test(backend .. ": a selection in " .. case.name .. " shows the history from oldest to newest", function()
-				with_backend(backend, function(commands)
-					with_selected_log(case.opts, case.reversed, function(log)
-						log.handle_log_history()
-						assert_table_equals({ expected[backend].history }, commands)
+			run_test(
+				backend .. ": a selection in " .. case.name .. " shows the history from oldest to newest",
+				function()
+					with_backend(backend, function(commands)
+						with_selected_log(case.opts, case.reversed, function(log)
+							log.handle_log_history()
+							assert_table_equals({ expected[backend].history }, commands)
+						end)
 					end)
-				end)
-			end)
+				end
+			)
 		end
 	end
 
 	run_test("codediff: a target that is the working copy diffs against the files on disk", function()
 		with_backend("codediff", function(commands)
-			utils.get_current_commit_id = function() return "target" end
+			utils.get_current_commit_id = function()
+				return "target"
+			end
 			diff.diff_revisions({ left = "base", right = "target" })
 			assert_table_equals({ "CodeDiff base" }, commands)
 		end)
 	end)
 
-	run_test("a newest-first log that replaces a reversed log in the same buffer diffs from oldest to newest", function()
-		with_backend("native", function(commands)
-			with_selected_log({ reversed = true }, true, function(log)
-				log.log({})
-				vim.api.nvim_buf_set_lines(terminal.state.buf, 0, -1, false, { "@ target newest", "○ middle", "○ base oldest" })
-				log.handle_log_diff()
-				assert_table_equals({ expected.native.diff }, commands)
+	run_test(
+		"a newest-first log that replaces a reversed log in the same buffer diffs from oldest to newest",
+		function()
+			with_backend("native", function(commands)
+				with_selected_log({ reversed = true }, true, function(log)
+					log.log({})
+					vim.api.nvim_buf_set_lines(
+						terminal.state.buf,
+						0,
+						-1,
+						false,
+						{ "@ target newest", "○ middle", "○ base oldest" }
+					)
+					log.handle_log_diff()
+					assert_table_equals({ expected.native.diff }, commands)
+				end)
 			end)
-		end)
-	end)
+		end
+	)
 end
 
 -- Run in a separate Neovim: this failure requires the jj view to be the
@@ -1855,12 +1953,15 @@ window_test("status opens cwd-relative path despite destination local cwd", func
 	local saved_root = utils.get_jj_root
 	local saved_jj = package.loaded.jj
 	local ok, err = pcall(function()
-		utils.get_jj_root = function() return root end
+		utils.get_jj_root = function()
+			return root
+		end
 		package.loaded.jj = { config = { terminal = { window = { type = "hsplit" } } } }
 		local origin = vim.api.nvim_get_current_win()
 		vim.cmd("lcd " .. vim.fn.fnameescape(root .. "/sub"))
 		local _, status = require("jj.core.buffer").create({
-			split = "horizontal", win_options = { winfixbuf = true },
+			split = "horizontal",
+			win_options = { winfixbuf = true },
 		})
 		vim.cmd("lcd " .. vim.fn.fnameescape(root))
 		vim.api.nvim_buf_set_lines(0, 0, -1, false, { "M file.txt" })
@@ -1873,7 +1974,9 @@ window_test("status opens cwd-relative path despite destination local cwd", func
 	utils.get_jj_root = saved_root
 	package.loaded.jj = saved_jj
 	vim.fn.delete(root, "rf")
-	if not ok then error(err) end
+	if not ok then
+		error(err)
+	end
 end)
 
 -- jj renders paths relative to its invocation directory, including when that
@@ -1891,12 +1994,15 @@ for _, action in ipairs({ "open", "diff" }) do
 			local diff = require("jj.diff")
 			local saved_diff = diff.diff_current
 			local ok, err = pcall(function()
-				utils.get_jj_root = function() return root end
+				utils.get_jj_root = function()
+					return root
+				end
 				package.loaded.jj = { config = { terminal = { window = { type = "hsplit" } } } }
 				local origin = vim.api.nvim_get_current_win()
 				vim.cmd("lcd " .. vim.fn.fnameescape(root))
 				require("jj.core.buffer").create({
-					split = "horizontal", win_options = { winfixbuf = true },
+					split = "horizontal",
+					win_options = { winfixbuf = true },
 				})
 				vim.cmd("lcd " .. vim.fn.fnameescape(root .. "/nvim"))
 				vim.api.nvim_buf_set_lines(0, 0, -1, false, { "A " .. path })
@@ -1907,7 +2013,9 @@ for _, action in ipairs({ "open", "diff" }) do
 					assert_equals("correct file", vim.api.nvim_buf_get_lines(0, 0, 1, false)[1])
 				else
 					local captured
-					diff.diff_current = function(opts) captured = opts end
+					diff.diff_current = function(opts)
+						captured = opts
+					end
 					require("jj.cmd.status").handle_diff_file()
 					assert_equals(expected, captured.path)
 					assert_equals(origin, captured.origin_win)
@@ -1917,7 +2025,9 @@ for _, action in ipairs({ "open", "diff" }) do
 			package.loaded.jj = saved_jj
 			diff.diff_current = saved_diff
 			vim.fn.delete(root, "rf")
-			if not ok then error(err) end
+			if not ok then
+				error(err)
+			end
 		end)
 	end
 end
@@ -1953,11 +2063,21 @@ for _, entry in ipairs({
 				end
 				local executed, refreshed, selected = nil, false, false
 				local notifications = {}
-				utils.ensure_jj = function() return true end
-				utils.get_remotes = function() return remotes end
-				utils.notify = function(message) table.insert(notifications, message) end
-				terminal.is_log_buffer_open = function() return scenario ~= "closed" end
-				cmd_module.log = function() refreshed = true end
+				utils.ensure_jj = function()
+					return true
+				end
+				utils.get_remotes = function()
+					return remotes
+				end
+				utils.notify = function(message)
+					table.insert(notifications, message)
+				end
+				terminal.is_log_buffer_open = function()
+					return scenario ~= "closed"
+				end
+				cmd_module.log = function()
+					refreshed = true
+				end
 				runner.execute_async = function(cmd, callback)
 					executed = cmd
 					callback()
@@ -2002,7 +2122,9 @@ for _, entry in ipairs({
 			runner.execute_async = saved.execute_async
 			terminal.is_log_buffer_open = saved.is_log_buffer_open
 			cmd_module.log = saved.log
-			if not ok then error(err) end
+			if not ok then
+				error(err)
+			end
 		end)
 	end
 end
@@ -2093,6 +2215,74 @@ do
 end
 
 -- Print summary
+print("\n=== Running squash arg parsing tests ===\n")
+
+run_test("parse_squash_args: no args gives empty options", function()
+	local opts, err = cmd.parse_squash_args({})
+	assert_is_nil(err)
+	assert_table_equals({}, opts)
+end)
+
+run_test("parse_squash_args: combine and use-destination-message", function()
+	local opts = cmd.parse_squash_args({ "--combine" })
+	assert_table_equals({ combine = true }, opts)
+	opts = cmd.parse_squash_args({ "-u" })
+	assert_table_equals({ combine = false }, opts)
+	opts = cmd.parse_squash_args({ "--use-destination-message" })
+	assert_table_equals({ combine = false }, opts)
+end)
+
+run_test("parse_squash_args: message forms, allowing a leading dash", function()
+	assert_table_equals({ message = "- bullet" }, cmd.parse_squash_args({ "-m", "- bullet" }))
+	assert_table_equals({ message = "a b" }, cmd.parse_squash_args({ "--message", "a b" }))
+	assert_table_equals({ message = "x=y" }, cmd.parse_squash_args({ "--message=x=y" }))
+end)
+
+run_test("parse_squash_args: revisions, from (repeatable), into and flags", function()
+	assert_table_equals({ revision = "abc" }, cmd.parse_squash_args({ "-r", "abc" }))
+	assert_table_equals({ revision = "abc" }, cmd.parse_squash_args({ "--revision=abc" }))
+	assert_table_equals(
+		{ from = "a | b", into = "c", interactive = true, ignore_immutable = true, combine = true },
+		cmd.parse_squash_args({ "-f", "a", "--from=b", "--to", "c", "-i", "--ignore-immutable", "--combine" })
+	)
+	assert_table_equals({ into = "c" }, cmd.parse_squash_args({ "--into=c" }))
+end)
+
+run_test("parse_squash_args: errors on conflicting flags", function()
+	local cases = {
+		{ "-r", "a", "-f", "b" },
+		{ "-r", "a", "-t", "b" },
+		{ "-m", "x", "--combine" },
+		{ "-m", "x", "-u" },
+		{ "-m", "x", "-i" },
+		{ "--combine", "-u" },
+		{ "-t", "a", "-t", "b" },
+	}
+	for _, args in ipairs(cases) do
+		local opts, err = cmd.parse_squash_args(args)
+		assert_is_nil(opts, table.concat(args, " "))
+		assert_equals("string", type(err), table.concat(args, " "))
+	end
+end)
+
+run_test("parse_squash_args: errors on unknown options, positionals and missing values", function()
+	local opts, err = cmd.parse_squash_args({ "--bogus" })
+	assert_is_nil(opts)
+	assert_equals("Unknown option: --bogus", err)
+	opts, err = cmd.parse_squash_args({ "-k" })
+	assert_is_nil(opts)
+	assert_equals("Unknown option: -k", err)
+	opts, err = cmd.parse_squash_args({ "src/file" })
+	assert_is_nil(opts)
+	assert_equals("Unexpected argument: src/file (filesets are not supported)", err)
+	opts, err = cmd.parse_squash_args({ "-f" })
+	assert_is_nil(opts)
+	assert_equals("Missing value for -f", err)
+	opts, err = cmd.parse_squash_args({ "-t", "--combine" })
+	assert_is_nil(opts)
+	assert_equals("Missing value for -t", err)
+end)
+
 print(string.format("\n=== Test Summary ==="))
 print(string.format("Passed: %d", tests_passed))
 print(string.format("Failed: %d", tests_failed))
