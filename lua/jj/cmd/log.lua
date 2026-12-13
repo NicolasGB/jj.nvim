@@ -1070,6 +1070,7 @@ end
 --- @field destination jj.utils.change_description
 --- @field sources jj.utils.change_description[] Only the squashed revisions that have a description
 --- @field count integer How many of the destination and sources have a description
+--- @field copies table<string, integer> How many revisions each source's change id had before the squash (more than 1 when divergent)
 
 --- Collect the descriptions a combining squash may have to merge.
 --- Like jj, only ask when more than one of the involved revisions has a description:
@@ -1101,7 +1102,13 @@ local function get_squash_descriptions(sources, destination)
 		return entry.description ~= ""
 	end, source_entries)
 	local count = #described_sources + (dest_entries[1].description ~= "" and 1 or 0)
-	return { destination = dest_entries[1], sources = described_sources, count = count }
+	local copies = utils.change_id_counts(vim.tbl_map(function(entry)
+		return entry.change_id
+	end, described_sources))
+	if not copies then
+		return nil, string.format("could not read the revisions to squash `%s` (are they divergent?)", sources)
+	end
+	return { destination = dest_entries[1], sources = described_sources, count = count, copies = copies }
 end
 
 --- Combining with at most one description: no editor needed, but tell jj which description to keep
@@ -1202,17 +1209,46 @@ end
 --- @param op_squash string|nil The squash's own operation, reverted when the editor is closed without writing
 --- @return boolean opened Whether the editor opened (it reopens the log itself when closed)
 local function combine_after_interactive_squash(descriptions, ignore_immut, op_before, op_squash)
-	local existing = utils.existing_change_ids(vim.tbl_map(function(entry)
-		return entry.change_id
-	end, descriptions.sources))
-	if not existing then
+	-- A squash never loses a description silently: when what it abandoned can't be told, undo it
+	local function fail(reason)
+		local message = "Could not tell which squashed revisions were abandoned (" .. reason .. ")"
+		if op_squash then
+			local _, ok = runner.execute({ "jj", "op", "revert", op_squash }, "Failed to revert the squash")
+			message = message .. (ok and ": the squash was reverted." or ": the squash could NOT be reverted.")
+		else
+			message = message .. ": the squash was kept without combining the descriptions."
+		end
+		utils.notify(message, vim.log.levels.ERROR)
 		return false
 	end
 
-	local abandoned = {}
+	-- Commit ids can't tell, a partial squash rewrites a source and so changes its commit id. A source's
+	-- change id loses one revision exactly when a revision of it is abandoned, divergent or not
+	local change_ids, entries_by_change = {}, {}
 	for _, entry in ipairs(descriptions.sources) do
-		if not existing[entry.change_id] then
-			table.insert(abandoned, entry.description)
+		if not entries_by_change[entry.change_id] then
+			entries_by_change[entry.change_id] = {}
+			table.insert(change_ids, entry.change_id)
+		end
+		table.insert(entries_by_change[entry.change_id], entry)
+	end
+	local after = utils.change_id_counts(change_ids)
+	if not after then
+		return fail("jj failed to read them")
+	end
+
+	local abandoned = {}
+	for _, change_id in ipairs(change_ids) do
+		local entries = entries_by_change[change_id]
+		local lost = (descriptions.copies[change_id] or 1) - after[change_id]
+		if lost >= #entries then
+			for _, entry in ipairs(entries) do
+				table.insert(abandoned, entry.description)
+			end
+		elseif lost > 0 then
+			return fail(
+				string.format("several divergent copies of %s were squashed but only some abandoned", change_id)
+			)
 		end
 	end
 	if #abandoned == 0 then

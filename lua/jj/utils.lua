@@ -803,18 +803,20 @@ function M.current_operation_id(previous)
 	return id and id ~= "" and id or nil
 end
 
---- Which of the given change ids still exist (e.g. were not abandoned by a squash).
+--- How many visible revisions each of the given change ids has: 0 once abandoned, more than 1 when divergent.
+--- Uses `change_id()`, which unlike a bare change id as a revset never errors on a divergent change.
 --- @param change_ids string[] Full change ids
---- @return table<string, boolean>|nil existing Set of the change ids that exist, nil when jj fails
-function M.existing_change_ids(change_ids)
-	local existing = {}
+--- @return table<string, integer>|nil counts Revision count by change id, nil when jj fails
+function M.change_id_counts(change_ids)
+	local counts = {}
 	if #change_ids == 0 then
-		return existing
+		return counts
 	end
 
 	local parts = {}
 	for _, change_id in ipairs(change_ids) do
-		table.insert(parts, string.format("present(%s)", change_id))
+		counts[change_id] = 0
+		table.insert(parts, string.format("change_id(%s)", change_id))
 	end
 	local cmd = {
 		"jj",
@@ -832,9 +834,10 @@ function M.existing_change_ids(change_ids)
 		return nil
 	end
 	for _, change_id in ipairs(vim.split(output, "\n", { trimempty = true })) do
-		existing[vim.trim(change_id)] = true
+		change_id = vim.trim(change_id)
+		counts[change_id] = (counts[change_id] or 0) + 1
 	end
-	return existing
+	return counts
 end
 
 --- Check if a given revset has conflicts
