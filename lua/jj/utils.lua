@@ -87,9 +87,7 @@ end
 --- @param path string
 --- @return boolean
 function M.is_absolute_path(path)
-	return path:sub(1, 1) == "/"
-		or path:match("^%a:[/\\]") ~= nil
-		or path:sub(1, 2) == "\\\\"
+	return path:sub(1, 1) == "/" or path:match("^%a:[/\\]") ~= nil or path:sub(1, 2) == "\\\\"
 end
 
 --- Resolve a jj display path relative to the current working directory.
@@ -745,6 +743,73 @@ function M.is_change_empty(revset)
 	end
 
 	return vim.trim(output) == "true"
+end
+
+--- @class jj.utils.change_description
+--- @field change_id string Full change id
+--- @field description string Trimmed description, "" when there is none
+
+--- Get the change ids and descriptions of the revisions in a revset, newest first.
+--- @param revset string
+--- @return jj.utils.change_description[]|nil entries nil when jj fails
+function M.get_descriptions(revset)
+	-- NUL-separated, descriptions can contain any other character
+	local cmd = {
+		"jj",
+		"log",
+		"--no-graph",
+		"-r",
+		revset,
+		"-T",
+		'change_id ++ "\\0" ++ description ++ "\\0"',
+		"--quiet",
+	}
+
+	local output, success = runner.execute(cmd, "Error reading descriptions", nil, true)
+	if not success or not output then
+		return nil
+	end
+
+	local fields = vim.split(output, "\0", { plain = true })
+	local entries = {}
+	for i = 1, #fields - 1, 2 do
+		table.insert(entries, { change_id = vim.trim(fields[i]), description = vim.trim(fields[i + 1]) })
+	end
+	return entries
+end
+
+--- Which of the given change ids still exist (e.g. were not abandoned by a squash).
+--- @param change_ids string[] Full change ids
+--- @return table<string, boolean>|nil existing Set of the change ids that exist, nil when jj fails
+function M.existing_change_ids(change_ids)
+	local existing = {}
+	if #change_ids == 0 then
+		return existing
+	end
+
+	local parts = {}
+	for _, change_id in ipairs(change_ids) do
+		table.insert(parts, string.format("present(%s)", change_id))
+	end
+	local cmd = {
+		"jj",
+		"log",
+		"--no-graph",
+		"-r",
+		table.concat(parts, " | "),
+		"-T",
+		'change_id ++ "\\n"',
+		"--quiet",
+	}
+
+	local output, success = runner.execute(cmd, "Error checking squashed revisions", nil, true)
+	if not success or not output then
+		return nil
+	end
+	for _, change_id in ipairs(vim.split(output, "\n", { trimempty = true })) do
+		existing[vim.trim(change_id)] = true
+	end
+	return existing
 end
 
 --- Check if a given revset has conflicts

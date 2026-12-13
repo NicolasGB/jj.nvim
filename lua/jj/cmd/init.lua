@@ -27,6 +27,13 @@ local resolve_module = require("jj.cmd.resolve")
 --- @class jj.cmd.log
 --- @field close_on_edit? boolean Whether to close the log buffer when editing a change
 
+--- @alias jj.cmd.squash.description_mode
+--- | "destination" Keep only the destination's description (`jj squash -u`)
+--- | "combine" Combine the descriptions, opening the plugin's description editor when several are set
+
+--- @class jj.cmd.squash
+--- @field description_mode? jj.cmd.squash.description_mode What happens to the descriptions of squashed revisions
+
 --- @class jj.cmd.log.highlights Highlights for the log buffer
 --- @field selected? table Highlights for the selected revisions in log buffer (when rebasing/squashing)
 --- @field targeted? table Highlights for the targeted revision in log buffer (when rebasing/squashing)
@@ -141,6 +148,7 @@ local resolve_module = require("jj.cmd.resolve")
 --- @field confirm_destructive_actions? boolean Prompt before immediate destructive keymap actions
 --- @field describe? jj.cmd.describe
 --- @field log? jj.cmd.log
+--- @field squash? jj.cmd.squash
 --- @field resolve_strategies? jj.cmd.resolve.strategy[] List of conflict resolve strategies shared across cmd integrations
 --- @field bookmark? jj.cmd.bookmark
 --- @field keymaps? jj.cmd.keymaps Keymaps for the buffers containing the  of the commands
@@ -181,6 +189,9 @@ M.config = {
 	},
 	log = {
 		close_on_edit = false,
+	},
+	squash = {
+		description_mode = "destination",
 	},
 	resolve_strategies = {},
 	bookmark = {
@@ -1484,10 +1495,7 @@ function M.j(args)
 				if parts then
 					require("jj.diff").diff_revisions({ left = parts.left, right = parts.right })
 				else
-					utils.notify(
-						"Invalid diff range. Format must be `<left>..<right>`",
-						vim.log.levels.ERROR
-					)
+					utils.notify("Invalid diff range. Format must be `<left>..<right>`", vim.log.levels.ERROR)
 				end
 			end
 		end,

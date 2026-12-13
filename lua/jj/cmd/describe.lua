@@ -61,6 +61,9 @@ local function describe_editor_keymaps()
 	})
 end
 
+--- Keymaps of the description editor, shared with other commands that open it (e.g. squash)
+M.editor_keymaps = describe_editor_keymaps
+
 --- Jujutsu describe
 --- @param description? string Optional description text
 --- @param revset? string The revision to describe

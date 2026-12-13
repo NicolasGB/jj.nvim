@@ -1032,19 +1032,233 @@ function M.handle_log_duplicate()
 	utils.notify("Duplication `started`.", vim.log.levels.INFO, 500)
 end
 
+--- Resolve what happens to descriptions for one squash invocation.
+--- @param alt boolean|nil When true, use the behaviour opposite to the configured one
+--- @return jj.cmd.squash.description_mode
+local function squash_description_mode(alt)
+	local configured = (require("jj.cmd").config.squash or {}).description_mode or "destination"
+	if alt then
+		return configured == "combine" and "destination" or "combine"
+	end
+	return configured
+end
+
+--- @class jj.cmd.log.squash_descriptions
+--- @field destination jj.utils.change_description
+--- @field sources jj.utils.change_description[] Only the squashed revisions that have a description
+--- @field count integer How many of the destination and sources have a description
+
+--- Collect the descriptions a combining squash may have to merge.
+--- Like jj, only ask when more than one of the involved revisions has a description:
+--- otherwise the single existing one is kept without prompting.
+--- @param sources string Revset of the squashed revisions
+--- @param destination string Revset of the destination
+--- @return jj.cmd.log.squash_descriptions|nil descriptions nil when they could not be read
+--- @return string|nil reason Why they could not be read
+local function get_squash_descriptions(sources, destination)
+	local dest_entries = utils.get_descriptions(destination)
+	if not dest_entries then
+		return nil, string.format("could not read the destination `%s` (is it divergent or invalid?)", destination)
+	end
+	if #dest_entries == 0 then
+		return nil, string.format("the destination `%s` does not exist (a parent that is the root?)", destination)
+	end
+	if dest_entries[1].change_id:match("^z+$") then
+		return nil, string.format("the destination `%s` is the root commit (nothing to squash into)", destination)
+	end
+	if #dest_entries > 1 then
+		return nil, string.format("the destination `%s` is more than one revision", destination)
+	end
+	local source_entries = utils.get_descriptions(sources)
+	if not source_entries then
+		return nil, string.format("could not read the revisions to squash `%s` (are they divergent?)", sources)
+	end
+
+	local described_sources = vim.tbl_filter(function(entry)
+		return entry.description ~= ""
+	end, source_entries)
+	local count = #described_sources + (dest_entries[1].description ~= "" and 1 or 0)
+	return { destination = dest_entries[1], sources = described_sources, count = count }
+end
+
+--- Open the plugin's description editor (the one `describe` uses), pre-filled with the
+--- descriptions to combine like jj does. The log is reopened when the editor closes.
+--- @param destination string Description of the destination, "" when it has none
+--- @param sources string[] Descriptions of the squashed revisions
+--- @param footer string Last `JJ:` line, telling what writing and closing do
+--- @param on_message fun(message: string): boolean Applies the edited message, returns whether it worked
+--- @param on_close fun(applied: boolean) Called when the editor closes
+local function open_combine_description_editor(destination, sources, footer, on_message, on_close)
+	local lines = { "JJ: Enter a description for the combined commit." }
+	local function add_block(header, description)
+		table.insert(lines, header)
+		vim.list_extend(lines, vim.split(description, "\n", { plain = true }))
+		table.insert(lines, "")
+	end
+	if destination ~= "" then
+		add_block("JJ: Description from the destination commit:", destination)
+	end
+	for _, description in ipairs(sources) do
+		add_block("JJ: Description from source commit:", description)
+	end
+	table.insert(lines, 'JJ: Lines starting with "JJ:" (like this one) will be removed.')
+	table.insert(lines, footer)
+
+	terminal.store_cursor_position()
+	terminal.close_terminal_buffer()
+
+	local applied = false
+	require("jj.ui.editor").open_editor(lines, function(buf_lines)
+		-- on_write runs on every :w, only apply once
+		if applied then
+			utils.notify("Already applied, close the editor.", vim.log.levels.WARN)
+			return
+		end
+		applied = on_message(utils.extract_description_from_describe(buf_lines) or "")
+	end, function()
+		on_close(applied)
+		vim.schedule(function()
+			M.log({})
+			terminal.restore_cursor_position()
+		end)
+	end, require("jj.cmd.describe").editor_keymaps())
+end
+
+--- Squash after letting the user combine the descriptions in the description editor.
+--- Writing the buffer runs the squash with the edited message, closing it without writing
+--- cancels the squash.
+--- @param cmd string[] The squash command, without `-u` nor a message
+--- @param descriptions jj.cmd.log.squash_descriptions
+--- @param what string What is squashed, for notifications (e.g. "`a` into `b`")
+local function squash_in_description_editor(cmd, descriptions, what)
+	open_combine_description_editor(
+		descriptions.destination.description,
+		vim.tbl_map(function(entry)
+			return entry.description
+		end, descriptions.sources),
+		"JJ: Write to squash, close without writing to cancel.",
+		function(message)
+			local _, ok = runner.execute(
+				vim.list_extend(vim.deepcopy(cmd), { "--message=" .. message }),
+				"Error during squashing."
+			)
+			if ok then
+				utils.notify(string.format("Squashed %s successfully", what), vim.log.levels.INFO)
+			end
+			return ok
+		end,
+		function(applied)
+			if not applied then
+				utils.notify(string.format("Cancelled squashing %s", what), vim.log.levels.WARN)
+			end
+		end
+	)
+end
+
+--- After an interactive squash run with `-u`, combine the descriptions jj would have combined:
+--- the ones of the sources the squash emptied (and so abandoned) with the destination's.
+--- Sources that still exist keep their own description, like jj does.
+--- @param descriptions jj.cmd.log.squash_descriptions Read before the squash
+--- @param ignore_immut boolean Pass --ignore-immutable when describing the destination
+--- @return boolean opened Whether the editor opened (it reopens the log itself when closed)
+local function combine_after_interactive_squash(descriptions, ignore_immut)
+	local existing = utils.existing_change_ids(vim.tbl_map(function(entry)
+		return entry.change_id
+	end, descriptions.sources))
+	if not existing then
+		return false
+	end
+
+	local abandoned = {}
+	for _, entry in ipairs(descriptions.sources) do
+		if not existing[entry.change_id] then
+			table.insert(abandoned, entry.description)
+		end
+	end
+	if #abandoned == 0 then
+		-- Partial squash: every source kept its own description
+		return false
+	end
+
+	local function describe_destination(message)
+		local cmd = { "jj", "describe", "-r", descriptions.destination.change_id, "--stdin" }
+		if ignore_immut then
+			table.insert(cmd, "--ignore-immutable")
+		end
+		local _, ok = runner.execute(cmd, "Failed to describe the destination", message)
+		return ok
+	end
+
+	local destination = descriptions.destination.description
+	if destination == "" and #abandoned == 1 then
+		-- Only one description left, jj would have kept it without asking
+		describe_destination(abandoned[1])
+		return false
+	end
+
+	open_combine_description_editor(
+		destination,
+		abandoned,
+		"JJ: Write to set this description, close without writing to keep the destination's.",
+		function(message)
+			local ok = describe_destination(message)
+			if ok then
+				utils.notify("Combined description set.", vim.log.levels.INFO)
+			end
+			return ok
+		end,
+		function(applied)
+			if not applied then
+				utils.notify("Kept the destination's description.", vim.log.levels.INFO)
+			end
+		end
+	)
+	return true
+end
+
+--- The squash can only be undone when its editor is closed if the operation log could be read
+--- @param needed boolean Whether an operation id was needed
+--- @param op_id string|nil
+local function warn_no_operation_id(needed, op_id)
+	if needed and not op_id then
+		utils.notify(
+			"Could not read the operation log: closing the description editor will keep the squash.",
+			vim.log.levels.WARN
+		)
+	end
+end
+
 --- Quick squash the bookmark under the cursor into its parent
 --- @param interactive boolean|nil If true, will add the --interactive flag to the jj squash command
-function M.handle_log_quick_squash(interactive)
+--- @param alt boolean|nil If true, handle descriptions the opposite way of `cmd.squash.description_mode`
+function M.handle_log_quick_squash(interactive, alt)
 	local revset = get_revset()
 	if not revset or revset == "" then
 		return
 	end
 
-	local cmd = { "jj", "squash", "-r", revset, "-u", "--ignore-immutable" }
+	local description_mode = squash_description_mode(alt)
+	local cmd = { "jj", "squash", "-r", revset, "--ignore-immutable" }
+	if description_mode == "destination" then
+		-- Keep the parent's description, drop the squashed one
+		table.insert(cmd, "-u")
+	end
 
-	if interactive then
-		table.insert(cmd, "--interactive")
+	-- More than one description to combine: we ask for the result ourselves, in the
+	-- description editor, so jj never opens its own
+	local descriptions = nil
+	if description_mode == "combine" then
+		local reason
+		descriptions, reason = get_squash_descriptions(revset, string.format("(%s)-", revset))
+		if not descriptions then
+			utils.notify(string.format("Cannot squash `%s` into its parent: %s", revset, reason), vim.log.levels.ERROR)
+			return
+		end
+	end
+	local combine_needed = descriptions ~= nil and descriptions.count > 1
 
+	-- jj prompts with its diff editor, so it needs a real terminal
+	local function run_in_terminal()
 		terminal.run_floating(cmd, nil, {
 			title = "Squash Interactive",
 			modifiable = true,
@@ -1056,7 +1270,14 @@ function M.handle_log_quick_squash(interactive)
 						string.format("Successfully squashed `%s` into it's parent", revset),
 						vim.log.levels.INFO
 					)
-					M.log({})
+					-- Read right away, before anything else can add an operation
+					op_squash = combine_needed and op_before and utils.current_operation_id() or nil
+					-- Scheduled so the editor opens after the squash terminal is closed
+					vim.schedule(function()
+						if not (combine_needed and combine_after_interactive_squash(descriptions, true)) then
+							M.log({})
+						end
+					end)
 				else
 					utils.notify(
 						string.format("Cancelled squashing `%s` into it's parent", revset),
@@ -1071,22 +1292,34 @@ function M.handle_log_quick_squash(interactive)
 				end
 			end,
 		})
-	else
-		utils.with_confirmation(
-			require("jj.cmd").config.confirm_destructive_actions,
-			("squash `%s` into its parents"):format(revset),
-			function()
-				utils.notify(string.format("Squashing `%s` into it's parent...", revset), vim.log.levels.INFO)
-				runner.execute_async(cmd, function()
-					utils.notify(
-						string.format("Successfully squashed `%s` into it's parent", revset),
-						vim.log.levels.INFO
-					)
-					M.log({})
-				end, string.format("Error squashing `%s` into it's parent", revset))
-			end
-		)
 	end
+
+	if interactive then
+		table.insert(cmd, "--interactive")
+		if combine_needed then
+			-- Keep jj quiet, the descriptions are combined once we know what was squashed
+			table.insert(cmd, "-u")
+		end
+		run_in_terminal()
+		return
+	end
+
+	utils.with_confirmation(
+		require("jj.cmd").config.confirm_destructive_actions,
+		("squash `%s` into its parents"):format(revset),
+		function()
+			if combine_needed then
+				squash_in_description_editor(cmd, descriptions, string.format("`%s` into its parent", revset))
+				return
+			end
+
+			utils.notify(string.format("Squashing `%s` into it's parent...", revset), vim.log.levels.INFO)
+			runner.execute_async(cmd, function()
+				utils.notify(string.format("Successfully squashed `%s` into it's parent", revset), vim.log.levels.INFO)
+				M.log({})
+			end, string.format("Error squashing `%s` into it's parent", revset))
+		end
+	)
 end
 
 --- Handle log split
@@ -1145,7 +1378,10 @@ function M.handle_log_resolve()
 		end
 	end
 
-	require("jj.cmd.resolve").resolve_with_strategies({ rev = revset, on_exit = exit_func }, "Select a resolve strategy: ")
+	require("jj.cmd.resolve").resolve_with_strategies(
+		{ rev = revset, on_exit = exit_func },
+		"Select a resolve strategy: "
+	)
 end
 
 --- Handle diff action in summary tooltip
@@ -1862,7 +2098,8 @@ end
 --- @param mode "into" Squash mode
 --- @param ignore_immut boolean? Whether or not to ignore immutability
 --- @param interactive boolean|nil  If true, will add the --interactive flag to the jj squash command
-function M.handle_squash_execute(mode, ignore_immut, interactive)
+--- @param alt boolean|nil If true, handle descriptions the opposite way of `cmd.squash.description_mode`
+function M.handle_squash_execute(mode, ignore_immut, interactive, alt)
 	-- Get all revsets in the format "xx xy xz"
 	local revsets = vim.b.jj_squash_revsets
 	local destination_revset = get_revset()
@@ -1871,8 +2108,12 @@ function M.handle_squash_execute(mode, ignore_immut, interactive)
 	end
 
 	utils.notify(string.format("Squashing...", revsets, mode, destination_revset), vim.log.levels.INFO, 500)
-	-- U flag to keep destination's message
-	local cmd = { "jj", "squash", "-f", revsets, "-u" }
+	local description_mode = squash_description_mode(alt)
+	local cmd = { "jj", "squash", "-f", revsets }
+	if description_mode == "destination" then
+		-- Keep the destination's description, drop the squashed ones
+		table.insert(cmd, "-u")
+	end
 
 	if mode == "into" then
 		vim.list_extend(cmd, { "-t", destination_revset })
@@ -1884,9 +2125,36 @@ function M.handle_squash_execute(mode, ignore_immut, interactive)
 		table.insert(cmd, "--ignore-immutable")
 	end
 
+	-- More than one description to combine: we ask for the result ourselves, in the
+	-- description editor, so jj never opens its own
+	local descriptions = nil
+	if description_mode == "combine" then
+		local reason
+		descriptions, reason = get_squash_descriptions(revsets, destination_revset)
+		if not descriptions then
+			utils.notify(
+				string.format("Cannot squash `%s` into `%s`: %s", revsets, destination_revset, reason),
+				vim.log.levels.ERROR
+			)
+			M.reset_special_mode()
+			return
+		end
+	end
+	local combine_needed = descriptions ~= nil and descriptions.count > 1
+
+	if combine_needed and not interactive then
+		M.reset_special_mode()
+		squash_in_description_editor(cmd, descriptions, string.format("`%s` into `%s`", revsets, destination_revset))
+		return
+	end
+
 	if interactive then
-		-- If interactive is true, run the command in a floating terminal with --interactive flag
+		-- jj prompts with its diff editor, so it needs a real terminal instead of an async job
 		table.insert(cmd, "--interactive")
+		if combine_needed then
+			-- Keep jj quiet, the descriptions are combined once we know what was squashed
+			table.insert(cmd, "-u")
+		end
 		terminal.run_floating(cmd, nil, {
 			title = " JJ Squash ",
 			modifiable = true,
@@ -1901,9 +2169,13 @@ function M.handle_squash_execute(mode, ignore_immut, interactive)
 
 					-- Clear all highlighting before transitioning
 					M.reset_special_mode()
+					-- Read right away, before anything else can add an operation
+					op_squash = combine_needed and op_before and utils.current_operation_id() or nil
+					-- Scheduled so the editor opens after the squash terminal is closed
 					vim.schedule(function()
-						-- Refresh log
-						M.log({})
+						if not (combine_needed and combine_after_interactive_squash(descriptions, ignore_immut)) then
+							M.log({})
+						end
 					end)
 				else
 					utils.notify(
@@ -1922,7 +2194,7 @@ function M.handle_squash_execute(mode, ignore_immut, interactive)
 			end,
 		})
 	else
-		-- Otherwise, run the command asynchronously without --interactive flag
+		-- Nothing to prompt for, run the command asynchronously
 		runner.execute_async(cmd, function()
 			utils.notify(
 				string.format("Squashed `%s` into `%s` successfully", revsets, destination_revset),
