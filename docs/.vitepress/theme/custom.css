@@ -1,0 +1,166 @@
+/*
+ * Everforest palette (https://github.com/sainnhe/everforest), matching the
+ * forest logo and the colorscheme used in the demo videos.
+ */
+
+:root {
+  --vp-c-brand-1: #5f7a1c;
+  --vp-c-brand-2: #6f8c22;
+  --vp-c-brand-3: #8da101;
+  --vp-c-brand-soft: rgba(141, 161, 1, 0.14);
+
+  --vp-c-bg: #fdf6e3;
+  --vp-c-bg-alt: #f4f0d9;
+  --vp-c-bg-elv: #fdf6e3;
+  --vp-c-bg-soft: #efebd4;
+
+  --vp-c-text-1: #5c6a72;
+  --vp-c-text-2: #829181;
+  --vp-c-text-3: #939f91;
+
+  --vp-c-divider: #e6e2cc;
+  --vp-c-gutter: #e6e2cc;
+
+  --vp-code-block-bg: #f4f0d9;
+  --vp-c-tip-1: var(--vp-c-brand-1);
+  --vp-c-tip-soft: var(--vp-c-brand-soft);
+}
+
+.dark {
+  --vp-c-brand-1: #a7c080;
+  --vp-c-brand-2: #93b259;
+  --vp-c-brand-3: #83c092;
+  --vp-c-brand-soft: rgba(167, 192, 128, 0.14);
+
+  --vp-c-bg: #1e2326;
+  --vp-c-bg-alt: #181c1f;
+  --vp-c-bg-elv: #272e33;
+  --vp-c-bg-soft: #272e33;
+
+  --vp-c-text-1: #d3c6aa;
+  --vp-c-text-2: #9da9a0;
+  --vp-c-text-3: #859289;
+
+  --vp-c-divider: #374145;
+  --vp-c-gutter: #181c1f;
+
+  --vp-code-block-bg: #121a23;
+}
+
+/* Buttons use the brand color as background: keep their text readable. */
+:root {
+  --vp-button-brand-text: #fdf6e3;
+  --vp-button-brand-hover-text: #fdf6e3;
+  --vp-button-brand-active-text: #fdf6e3;
+}
+
+.dark {
+  --vp-button-brand-text: #1e2326;
+  --vp-button-brand-hover-text: #1e2326;
+  --vp-button-brand-active-text: #1e2326;
+}
+
+/* Demo videos recorded with VHS. */
+.demo {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--vp-c-divider);
+  margin: 16px 0;
+}
+
+.home-demo {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 0 24px 32px;
+}
+
+/*
+ * Home hero: compact and centered. The big hero image is hidden and the logo
+ * sits inline, left of the "jj.nvim" name, so the demo video stays above the
+ * fold. Everything else stacks vertically and centered below it.
+ */
+/* The #app prefix outranks the scoped styles of VPHero.vue. */
+#app .VPHero.has-image .image {
+  display: none;
+}
+
+#app .VPHero.has-image .name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+#app .VPHero.has-image .name::before {
+  content: "";
+  flex: none;
+  width: 64px;
+  height: 64px;
+  background: url("/logo.png") center / contain no-repeat;
+  border-radius: 14px;
+}
+
+@media (min-width: 960px) {
+  #app .VPHero.has-image {
+    padding-top: calc(var(--vp-nav-height) + var(--vp-layout-top-height, 0px) + 24px);
+    padding-bottom: 0;
+  }
+
+  /* Size the demo from the viewport height so the whole video fits. */
+  .home-demo .demo {
+    max-width: max(480px, calc((100vh - 354px) * 1.67));
+    margin: 32px auto 0;
+  }
+
+  #app .VPHero.has-image .container {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  #app .VPHero.has-image .main {
+    order: 2;
+    width: 100%;
+    max-width: none;
+  }
+
+  #app .VPHero.has-image .name,
+  #app .VPHero.has-image .text {
+    margin: 0 auto;
+    max-width: 576px;
+    line-height: 56px;
+    font-size: 48px;
+  }
+
+  #app .VPHero.has-image .name {
+    max-width: none;
+  }
+
+  #app .VPHero.has-image .tagline {
+    margin: 0 auto;
+    max-width: 900px;
+    line-height: 28px;
+    font-size: 18px;
+  }
+
+  #app .VPHero.has-image .actions {
+    justify-content: center;
+    padding-top: 20px;
+  }
+}
+
+/*
+ * Tables: keep inline code on one line, so keys such as `<S-n>` or options
+ * such as `--ignore-immutable` never break in the middle. Wide tables scroll
+ * horizontally, and the first column (usually the key) is never squeezed.
+ */
+.vp-doc td code,
+.vp-doc th code {
+  white-space: nowrap;
+}
+
+.vp-doc td:first-child,
+.vp-doc th:first-child {
+  min-width: max-content;
+  white-space: nowrap;
+}
