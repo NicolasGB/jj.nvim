@@ -2286,6 +2286,23 @@ run_test("parse_squash_args: errors on unknown options, positionals and missing 
 	assert_equals("Missing value for -t", err)
 end)
 
+run_test("parse_squash_args: empty revset values are errors, empty message is allowed", function()
+	for _, args in ipairs({
+		{ "--from=" },
+		{ "--into=" },
+		{ "--to=" },
+		{ "--revision=" },
+		{ "-f", "a", "--from=" },
+		{ "-t", "" },
+	}) do
+		local opts, err = cmd.parse_squash_args(args)
+		assert_is_nil(opts)
+		assert_equals("Missing value for " .. (args[#args - (args[#args] == "" and 1 or 0)]:match("^[^=]+")), err)
+	end
+	assert_table_equals({ message = "" }, cmd.parse_squash_args({ "--message=" }))
+	assert_table_equals({ message = "" }, cmd.parse_squash_args({ "-m", "" }))
+end)
+
 print(string.format("\n=== Test Summary ==="))
 print(string.format("Passed: %d", tests_passed))
 print(string.format("Failed: %d", tests_failed))

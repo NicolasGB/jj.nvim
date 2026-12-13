@@ -1475,6 +1475,11 @@ function M.parse_squash_args(args)
 				end
 				i = i + 1
 			end
+			-- An empty revset would build a broken expression (e.g. "a | ").
+			-- An empty message stays valid: jj accepts it as an explicit empty description.
+			if key ~= "message" and value == "" then
+				return nil, string.format("Missing value for %s", flag)
+			end
 			if key == "from" then
 				table.insert(froms, value)
 			elseif opts[key] ~= nil then
