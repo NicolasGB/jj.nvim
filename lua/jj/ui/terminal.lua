@@ -462,7 +462,7 @@ function M.run_floating(cmd, keymaps, float_opts)
 
 	-- Wipe old buffer if it exists
 	if state.floating_buf and vim.api.nvim_buf_is_valid(state.floating_buf) then
-		vim.api.nvim_buf_delete(state.floating_buf, { force = true })
+		buffer.close(state.floating_buf)
 		state.floating_buf = nil
 	end
 
@@ -663,7 +663,7 @@ function M.run(cmd, keymaps)
 
 	-- Wipe old buffer if it exists
 	if state.buf and vim.api.nvim_buf_is_valid(state.buf) then
-		vim.api.nvim_buf_delete(state.buf, { force = true })
+		buffer.close(state.buf)
 		state.buf = nil
 	end
 
@@ -845,7 +845,7 @@ function M.run_tooltip(cmd, tool_opts)
 
 	-- Wipe old buffer if it exists
 	if state.tooltip_buf and vim.api.nvim_buf_is_valid(state.tooltip_buf) then
-		vim.api.nvim_buf_delete(state.tooltip_buf, { force = true })
+		buffer.close(state.tooltip_buf)
 		state.tooltip_buf = nil
 	end
 
@@ -887,7 +887,7 @@ function M.run_tooltip(cmd, tool_opts)
 	state.tooltip_chan = vim.api.nvim_open_term(state.tooltip_buf, {})
 	if not state.tooltip_chan or state.tooltip_chan <= 0 then
 		vim.notify("Failed to create terminal channel", vim.log.levels.ERROR)
-		vim.api.nvim_buf_delete(state.tooltip_buf, { force = true })
+		M.close_tooltip()
 		return nil, nil
 	end
 	apply_scrollback(state.tooltip_buf)

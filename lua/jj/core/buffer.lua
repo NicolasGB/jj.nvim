@@ -345,6 +345,13 @@ function M.close(buf, force)
 		return
 	end
 
+	for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+		pcall(vim.api.nvim_win_close, win, force ~= false)
+	end
+	if not vim.api.nvim_buf_is_valid(buf) then
+		return
+	end
+
 	local cmd = force ~= false and "bwipeout!" or "bwipeout"
 	vim.cmd(cmd .. " " .. buf)
 end
