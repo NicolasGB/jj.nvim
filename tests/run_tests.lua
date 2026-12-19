@@ -2813,6 +2813,37 @@ run_test("log: cwd shows the log of another repository and refreshes keep it", f
 	end
 end)
 
+run_test("file: jj:// buffers write into the repository they were read from", function()
+	local context = require("jj.core.context")
+	local file = require("jj.file")
+	local repo = vim.fs.normalize(vim.uv.fs_realpath(vim.fn.tempname()) or vim.fn.tempname())
+	vim.fn.mkdir(repo, "p")
+	repo = vim.fs.normalize(vim.uv.fs_realpath(repo) --[[@as string]])
+	vim.system({ "jj", "git", "init", repo }):wait()
+	vim.fn.writefile({ "one" }, repo .. "/a.txt")
+	vim.system({ "jj", "commit", "-m", "add a" }, { cwd = repo }):wait()
+	local saved_notify = utils.notify
+	utils.notify = function() end
+	local ok, err = pcall(function()
+		context.with(repo, file.open_target, { rev = "@-", path = "a.txt", split = "current" })
+		local buf = vim.api.nvim_get_current_buf()
+		assert_equals(repo, context.of_buffer(buf))
+		vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "two" })
+		-- Written while another buffer is current, outside any scope (like `:wa` can)
+		vim.cmd("new")
+		local write = vim.api.nvim_get_autocmds({ event = "BufWriteCmd", buffer = buf })[1].callback
+		write()
+		local out = vim.system({ "jj", "file", "show", "-r", "@-", "a.txt" }, { cwd = repo, text = true }):wait()
+		assert_equals("two\n", out.stdout)
+		vim.api.nvim_buf_delete(buf, { force = true })
+	end)
+	utils.notify = saved_notify
+	vim.fn.delete(repo, "rf")
+	if not ok then
+		error(err)
+	end
+end)
+
 print(string.format("\n=== Test Summary ==="))
 print(string.format("Passed: %d", tests_passed))
 print(string.format("Failed: %d", tests_failed))
