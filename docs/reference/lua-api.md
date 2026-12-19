@@ -80,25 +80,28 @@ Opens the [log buffer](../features/log). If a log buffer is already open, the cu
 | `no_graph` | `boolean` | `false` | Add `--no-graph`. |
 | `limit` | `integer` | none | Add `--limit <n>`. |
 | `revisions` | `string` | none | Add `--revisions <revset>`. |
+| `cwd` | `string` | Neovim's directory | Directory inside the repository to open the log of. Absolute or relative to the current directory, spaces allowed. An invalid path (missing, not a directory, not in a jj repository) shows an error and leaves the open log as it is. |
 | `raw_flags` | `string[]` | none | Flags appended after `jj log --no-pager`. When set, every other field is ignored. `--no-pager` is dropped from it. |
 
 ```lua
 cmd.log({ limit = 50 })
 cmd.log({ revisions = "main::@", summary = true })
 cmd.log({ raw_flags = { "-r", "all()", "--no-graph" } })
+cmd.log({ cwd = "~/notes" })
 ```
 
 #### `cmd.status(opts?)`
 
 ```lua
-cmd.status(opts?: { notify?: boolean })
+cmd.status(opts?: { notify?: boolean, cwd?: string })
 ```
 
-Opens the status buffer (`jj status --no-pager`). With `notify = true` it shows the output as a notification instead of opening a buffer.
+Opens the status buffer (`jj status --no-pager`). With `notify = true` it shows the output as a notification instead of opening a buffer. `cwd` is a directory inside the repository to show, absolute or relative to the current directory; it follows the same rules as `cmd.log`.
 
 ```lua
 cmd.status()
 cmd.status({ notify = true })
+cmd.status({ cwd = "~/notes" })
 ```
 
 ### Describe and commit

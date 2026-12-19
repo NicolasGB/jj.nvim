@@ -79,6 +79,8 @@ Revisions and ranges open in codediff's side-by-side view. The history diff open
 
 <video class="demo" src="/demos/diff-codediff.mp4" autoplay loop muted playsinline></video>
 
+When the log was opened in another repository (see [Log](./log#open-the-log-of-another-repository)), diffview and codediff open on that repository. codediff needs a version that supports `--repo` for this; nothing changes when the repository is Neovim's own directory.
+
 codediff downloads a native library the first time you use it. See its README if the download is not possible on your machine.
 
 ## Keymaps

@@ -60,6 +60,15 @@ Open Neovim inside a jj repository, then:
 - `d` describes it, `n` creates a new change on top of it.
 - `:J status` lists the changed files. `q` closes any of these buffers.
 
+The log can also be opened on another repository without changing Neovim's directory, from the command or from Lua:
+
+```lua
+require("jj.cmd").log({ cwd = "~/notes" }) -- any directory inside the repository, absolute or relative
+require("jj.cmd").status({ cwd = "~/notes" })
+```
+
+`:J -R ~/notes log` does the same from the command line (`-R` must come first). Once open, the log keeps its repository for all its actions, even if Neovim's directory changes.
+
 Read the [quick start](https://jj.nicolasgb.com/guide/quick-start) for the full tour.
 
 ## Contributing

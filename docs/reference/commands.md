@@ -25,6 +25,17 @@ own jj aliases, the plugin runs `jj <args>` and shows its output in a [terminal 
   `annotate_line`, `commit`, `tag`, `fetch_pr` and `resolve`. The completion does not limit what you can type.
 - jj must be installed. Otherwise the command reports "jj command not found".
 
+### `:J` in another repository
+
+`-R <dir>` (also `--repository <dir>`, `-R<dir>` and `--repository=<dir>`) as the first argument runs the whole command in that repository, the interactive log and status and their actions included. Neovim's directory does not change.
+
+```vim
+:J -R ~/notes log
+:J --repository=../vendor/lib status
+```
+
+Any directory inside the repository works, unlike jj's own `-R`. The path can be relative to the current directory. It is only read when it comes first: `:J log -R x` is passed to jj unchanged. A missing path, a file, or a directory outside a jj repository shows an error.
+
 ### `:J` with no arguments
 
 `:J` runs your jj default command, the value of the `ui.default-command` setting, which can be a string or a list of
