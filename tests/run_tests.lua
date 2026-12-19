@@ -2364,6 +2364,72 @@ run_test("log: a refresh keeps the options the open log was shown with", functio
 	}, commands)
 end)
 
+run_test("terminal: a floating view keeps the log aside only when asked, and shows it again", function()
+	local terminal = require("jj.ui.terminal")
+	local state = terminal.state
+	terminal.setup({ window = { type = "floating", floating_width = 0.8, floating_height = 0.8 } })
+
+	local function show_log()
+		terminal.run_floating({ "echo", "log" }, nil, { title = " JJ Log " })
+		state.buf = state.floating_buf
+		assert_equals(true, vim.wait(2000, function()
+			return state.floating_buf_cmd == "log"
+		end), "log rendered")
+		return state.floating_buf
+	end
+	local function show_view(on_close)
+		terminal.run_floating({ "echo", "show" }, nil, { on_close = on_close })
+		assert_equals(true, vim.wait(2000, function()
+			return state.floating_buf_cmd == "show"
+		end), "view rendered")
+	end
+
+	-- Without a request, the view wipes the log as before.
+	local log_buf = show_log()
+	show_view()
+	assert_equals(false, vim.api.nvim_buf_is_valid(log_buf), "log wiped without a request")
+	terminal.close_floating_buffer()
+
+	-- A request expires with the event loop iteration it was made in.
+	log_buf = show_log()
+	terminal.keep_log_on_replace()
+	vim.wait(20)
+	show_view()
+	assert_equals(false, vim.api.nvim_buf_is_valid(log_buf), "log wiped after the request expired")
+	terminal.close_floating_buffer()
+
+	-- Asked right before, the view keeps the log aside and shows it again once closed.
+	log_buf = show_log()
+	terminal.keep_log_on_replace()
+	local closed = false
+	show_view(function()
+		closed = true
+		terminal.restore_parked_log()
+	end)
+	assert_equals(true, vim.api.nvim_buf_is_valid(log_buf), "log kept aside")
+	assert_equals(0, #vim.fn.win_findbuf(log_buf), "log hidden while the view shows")
+	assert_equals(true, terminal.has_parked_log(), "log parked")
+	terminal.close_floating_buffer()
+	assert_equals(true, vim.wait(1000, function()
+		return closed
+	end), "on_close ran")
+	assert_equals(log_buf, state.floating_buf, "log is the floating view again")
+	assert_equals(log_buf, state.buf, "log is the terminal buffer again")
+	assert_equals("log", state.floating_buf_cmd, "log command restored")
+	assert_equals(1, #vim.fn.win_findbuf(log_buf), "log shown in a window")
+	assert_equals(false, terminal.has_parked_log(), "nothing parked anymore")
+
+	-- Wiping a parked log leaves the view that replaced it alone.
+	terminal.keep_log_on_replace()
+	show_view()
+	local view_buf = state.floating_buf
+	terminal.discard_parked_log()
+	assert_equals(false, vim.api.nvim_buf_is_valid(log_buf), "parked log wiped")
+	assert_equals(view_buf, state.floating_buf, "view still the floating buffer")
+	assert_equals("show", state.floating_buf_cmd, "view command kept")
+	terminal.close_floating_buffer()
+end)
+
 print(string.format("\n=== Test Summary ==="))
 print(string.format("Passed: %d", tests_passed))
 print(string.format("Failed: %d", tests_failed))

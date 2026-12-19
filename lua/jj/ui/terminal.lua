@@ -123,6 +123,13 @@ local state = {
 	-- Cursor position
 	cursor_restore_pos = nil,
 
+	-- The floating log the next floating view may keep aside instead of wiping it
+	--- @type integer|nil
+	keep_log_buf = nil,
+	-- The floating log kept aside while a floating view replaces it
+	--- @type {buf: integer, chan: integer|nil, view: table|nil, title: string}|nil
+	parked_log = nil,
+
 	-- The current tooltip buffer
 	--- @type integer|nil
 	tooltip_buf = nil,
@@ -166,6 +173,9 @@ end
 
 -- Re-export
 M.state = state
+
+-- Defined next to `run_floating`, which calls it.
+local park_floating_log
 
 --- Keymaps shared by split and non-interactive floating terminal output buffers.
 --- Return a new table so callers can safely append command-specific keymaps.
@@ -430,10 +440,193 @@ function M.is_log_buffer_open()
 	return state.buf_cmd == "log"
 end
 
+--- The window configuration shared by floating command views.
+--- @param title string
+--- @return jj.core.buffer.float_opts
+local function floating_window_config(title)
+	return {
+		title = title,
+		title_pos = "center",
+		enter = true,
+		bufhidden = "hide",
+		height = math.floor(vim.o.lines * opts.window.floating_height),
+		width = math.floor(vim.o.columns * opts.window.floating_width),
+		win_options = {
+			wrap = true,
+			number = false,
+			relativenumber = false,
+			cursorline = false,
+			signcolumn = "no",
+			winfixbuf = true,
+		},
+	}
+end
+
+--- Let the floating view opened next keep the open floating log aside instead of wiping it.
+---
+--- With a floating terminal there is a single floating slot (`state.floating_buf`): the log and
+--- the views opened from it (the native diff, an interactive split...) take turns in it, and
+--- `run_floating` wipes whatever is in the slot before opening the next view. This only marks
+--- the log: `run_floating` checks the mark and parks the log (`park_floating_log`) instead of
+--- wiping it. A view that does not go through `run_floating` (diffview, codediff open their own
+--- tab page) never sees the mark and leaves the log where it is.
+---
+--- Only a view opened before the next event loop iteration can keep it, so the request
+--- cannot apply to an unrelated view opened later.
+function M.keep_log_on_replace()
+	-- With a split or tab terminal the log has its own window: a floating view opens over it
+	-- without replacing it, so there is nothing to keep.
+	if opts.window.type ~= "floating" or not M.is_log_buffer_open() then
+		return
+	end
+	local buf = state.floating_buf
+	state.keep_log_buf = buf
+	-- The callers open their view synchronously right after (`leave_log()` then
+	-- `diff.show_revision()`), so the mark is used within this iteration of the event loop.
+	-- Clear it on the next one: a view opened later from somewhere else must not park the log.
+	-- Only clear our own mark, a newer request may have replaced it meanwhile.
+	vim.schedule(function()
+		if state.keep_log_buf == buf then
+			state.keep_log_buf = nil
+		end
+	end)
+end
+
+--- Wipe the floating log kept aside, if any, and drop a pending request to keep it.
+function M.discard_parked_log()
+	state.keep_log_buf = nil
+	local parked = state.parked_log
+	-- Forget it before wiping: the wipe runs the buffer's on_exit, which must not see it as parked.
+	state.parked_log = nil
+	if not parked then
+		return
+	end
+	-- The channel stayed open while parked (see `park_floating_log`), close it like
+	-- `run_floating` does for the views it replaces.
+	if parked.chan then
+		pcall(vim.fn.chanclose, parked.chan)
+	end
+	-- Closes its windows (none while parked) and wipes the buffer.
+	buffer.close(parked.buf)
+end
+
+--- Whether a floating log is kept aside.
+--- @return boolean
+function M.has_parked_log()
+	return state.parked_log ~= nil and vim.api.nvim_buf_is_valid(state.parked_log.buf)
+end
+
+--- Whether a floating view is showing.
+--- @return boolean
+function M.has_floating_view()
+	return state.floating_buf ~= nil and vim.api.nvim_buf_is_valid(state.floating_buf)
+end
+
+--- Close the windows of the floating log but keep its buffer, terminal channel and view,
+--- so it can be shown again as it was.
+---
+--- Called by `run_floating` in place of wiping the log. Afterwards the floating slot is empty,
+--- as if the log had been wiped, so `run_floating` goes on opening the new view as usual.
+---
+--- What survives in the buffer, and so comes back without running jj again: the rendered log
+--- (its terminal content, hence the revset it was run with), the selections and special mode
+--- marks (extmarks), the buffer keymaps and variables (`jj_log_reversed`...). What lives in the
+--- window is lost with it, so it is saved here: the cursor and scroll (`winsaveview`) and the title.
+function park_floating_log()
+	local buf = state.floating_buf --[[@as integer]]
+	-- The summary is a separate floating window anchored to the log window that is closing:
+	-- close it like replacing the log did until now, it does not come back with the log.
+	if state.buf == buf then
+		M.close_tooltip()
+	end
+	-- A single log is kept aside: wipe an older one, if any.
+	M.discard_parked_log()
+
+	local win = vim.fn.bufwinid(buf)
+	state.parked_log = {
+		buf = buf,
+		-- The channel of `nvim_open_term` the log output was written to. The log job has exited
+		-- (`is_log_buffer_open` requires it), so nothing writes to it anymore. It is handed back
+		-- to the state on restore, exactly as before parking, and closed when the log is wiped,
+		-- as `run_floating` does for the views it replaces.
+		chan = state.floating_chan,
+		-- Cursor, scroll (topline) and the rest of the window view.
+		view = win ~= -1 and vim.api.nvim_win_call(win, vim.fn.winsaveview) or nil,
+		-- Set by `run_floating` when it opened the log.
+		title = vim.b[buf].jj_float_title or " JJ Log ",
+	}
+	-- The buffer is `bufhidden=hide`: closing its windows keeps it, unlike `buffer.close` which
+	-- wipes it. Its on_exit (BufWipeout) does not run either, so the state keeps pointing to it
+	-- where it should (`state.buf`, used by the log keymaps once it is back).
+	for _, w in ipairs(vim.fn.win_findbuf(buf)) do
+		pcall(vim.api.nvim_win_close, w, true)
+	end
+
+	-- The mark did its job. Then empty the floating slot for the next view: the parked log is
+	-- no longer the floating view, its channel is held by `parked_log` now.
+	state.keep_log_buf = nil
+	state.floating_buf = nil
+	state.floating_chan = nil
+	state.floating_job_id = nil
+	state.floating_buf_cmd = nil
+end
+
+--- Show the floating log kept aside again, with the cursor and scroll it had.
+--- Nothing is shown when another floating view took its place meanwhile.
+---
+--- The inverse of `park_floating_log`: open a floating window on the same buffer, then put the
+--- state back as `run_floating` left it once the log had rendered. Meant to run once the view
+--- that replaced the log is gone, typically from that view's `on_close`.
+--- @return boolean restored Whether the log is showing again
+function M.restore_parked_log()
+	local parked = state.parked_log
+	-- Nothing kept aside, or its buffer got wiped meanwhile (`:bwipeout`...): nothing to show.
+	if not parked or not vim.api.nvim_buf_is_valid(parked.buf) then
+		state.parked_log = nil
+		return false
+	end
+	-- Another view fills the floating slot (the view that replaced the log was hidden and
+	-- something else opened since): showing the log would stack two floating views. That view
+	-- won, drop the old log.
+	if state.floating_buf and vim.api.nvim_buf_is_valid(state.floating_buf) then
+		M.discard_parked_log()
+		return false
+	end
+	state.parked_log = nil
+
+	-- Same window as `run_floating` opens, on the existing buffer instead of a new one. Its
+	-- on_exit and keymaps are already on the buffer from when `run_floating` created it, so
+	-- they are not given again. The origin is the editor window jj actions return to.
+	local origin = require("jj.core.window").get_origin()
+	local config = floating_window_config(parked.title)
+	config.buf = parked.buf
+	local buf, win = buffer.create_float(config)
+	require("jj.core.window").set_origin(win, origin)
+	-- `create_float` makes the buffer modifiable, the rendered log is not.
+	buffer.set_modifiable(buf, false)
+	-- Cursor and scroll as they were. A new window starts at the top of the buffer.
+	if parked.view then
+		vim.api.nvim_win_call(win, function()
+			vim.fn.winrestview(parked.view)
+		end)
+	end
+
+	-- The log is the terminal buffer (`state.buf`, which the log keymaps read) and the floating
+	-- view again. Its job has exited: no job id, as `run_floating` leaves it after the log ran.
+	-- `floating_buf_cmd = "log"` is what makes `is_log_buffer_open()` true again.
+	state.buf = buf
+	state.floating_buf = buf
+	state.floating_chan = parked.chan
+	state.floating_job_id = nil
+	state.floating_buf_cmd = "log"
+	return true
+end
+
 --- Run the command in a floating window
 --- @param cmd string[] The command to run in the floating window
 --- @param keymaps jj.core.buffer.keymap[]|nil Additional keymaps to set for this floating buffer
---- @param float_opts? {title?: string, modifiable?: boolean, keep_modifiable?: boolean, on_exit?: fun(exit_code: integer), interactive?: boolean}
+--- @param float_opts? {title?: string, modifiable?: boolean, keep_modifiable?: boolean, on_exit?: fun(exit_code: integer), interactive?: boolean, on_close?: fun()}
+--- `on_exit` runs when the command exits, `on_close` once the view's buffer is gone.
 function M.run_floating(cmd, keymaps, float_opts)
 	local origin = require("jj.core.window").get_origin()
 	local jj_cmd = require("jj.cmd")
@@ -446,6 +639,13 @@ function M.run_floating(cmd, keymaps, float_opts)
 		state.floating_chan = nil
 		state.floating_job_id = nil
 		state.floating_buf_cmd = nil
+	end
+
+	-- Keep the log aside instead of wiping it when it asked to be kept (`keep_log_on_replace`).
+	-- Afterwards the slot is empty, so the cleanup below has nothing to stop, close or wipe.
+	-- The comparison makes sure the mark is about the buffer in the slot now.
+	if state.keep_log_buf and state.keep_log_buf == state.floating_buf then
+		park_floating_log()
 	end
 
 	-- Stop any running job first
@@ -471,42 +671,35 @@ function M.run_floating(cmd, keymaps, float_opts)
 	end
 
 	-- Create new floating buffer
-	local buf, win = buffer.create_float({
-		title = float_opts.title or " JJ Diff ",
-		title_pos = "center",
-		enter = true,
-		bufhidden = "hide",
-		height = math.floor(vim.o.lines * opts.window.floating_height),
-		width = math.floor(vim.o.columns * opts.window.floating_width),
-		modifiable = float_opts.modifiable ~= nil and float_opts.modifiable or true,
-		win_options = {
-			wrap = true,
-			number = false,
-			relativenumber = false,
-			cursorline = false,
-			signcolumn = "no",
-			winfixbuf = true,
-		},
+	local title = float_opts.title or " JJ Diff "
+	local float_config = floating_window_config(title)
+	float_config.modifiable = float_opts.modifiable ~= nil and float_opts.modifiable or true
+	local buf, win = buffer.create_float(vim.tbl_extend("force", float_config, {
 		on_exit = function(b)
 			if state.buf == b then
 				state.buf = nil
 			end
+			-- A parked log is no longer the floating view: the channel and job belong to another buffer.
 			if state.floating_buf == b then
 				state.floating_buf = nil
+				if state.floating_chan then
+					vim.fn.chanclose(state.floating_chan)
+					state.floating_chan = nil
+				end
+				if state.floating_job_id then
+					vim.fn.jobstop(state.floating_job_id)
+					state.floating_job_id = nil
+				end
+				state.floating_buf_cmd = nil
 			end
-			if state.floating_chan then
-				vim.fn.chanclose(state.floating_chan)
-				state.floating_chan = nil
+			if float_opts.on_close then
+				vim.schedule(float_opts.on_close)
 			end
-			if state.floating_job_id then
-				vim.fn.jobstop(state.floating_job_id)
-				state.floating_job_id = nil
-			end
-			state.floating_buf_cmd = nil
 		end,
-	})
+	}))
 	require("jj.core.window").set_origin(win, origin)
 	state.floating_buf = buf
+	vim.b[buf].jj_float_title = title
 
 	local jid
 	local chan
