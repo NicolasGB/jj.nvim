@@ -144,7 +144,7 @@ function M.status()
 			end,
 		}, context.bind(function(item)
 			if item and item.file then
-				vim.cmd("edit " .. vim.fn.fnameescape(item.file))
+				vim.cmd("edit " .. vim.fn.fnameescape(utils.resolve_cwd_path(item.file)))
 			end
 		end))
 	end
@@ -390,7 +390,7 @@ function M.conflict_sections()
 			if not item then
 				return
 			end
-			vim.cmd("edit " .. vim.fn.fnameescape(item.file))
+			vim.cmd("edit " .. vim.fn.fnameescape(utils.resolve_cwd_path(item.file)))
 			pcall(vim.api.nvim_win_set_cursor, 0, item.pos)
 		end))
 	end

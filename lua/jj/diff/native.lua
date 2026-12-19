@@ -74,7 +74,8 @@ diff.register_backend("native", {
 		end
 
 		-- Resolve relative API paths before routing can change the window-local cwd.
-		local explicit_path = opts.path and vim.fn.fnamemodify(opts.path, ":p")
+		-- Relative API paths are the ones jj prints, relative to the scope.
+		local explicit_path = opts.path and utils.resolve_cwd_path(opts.path)
 		if explicit_path then
 			require("jj.core.window").enter(explicit_path, opts.origin_win)
 			if vim.fn.expand("%:p") ~= explicit_path then

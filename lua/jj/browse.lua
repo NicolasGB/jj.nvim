@@ -69,8 +69,7 @@ function M.browse(opts)
 
 	local abs_path
 	if jj_path then
-		local cwd = vim.uv.cwd()
-		abs_path = cwd and vim.fs.joinpath(cwd, jj_path) or jj_path
+		abs_path = utils.resolve_cwd_path(jj_path)
 	else
 		abs_path = buf_name
 		if not utils.is_file(abs_path) then

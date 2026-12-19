@@ -171,7 +171,7 @@ diff.register_backend("codediff", {
 				return
 			end
 
-			local current_file = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
+			local current_file = utils.resolve_cwd_path(path)
 			local stat = vim.uv.fs_stat(current_file)
 			if not stat or stat.type ~= "file" then
 				utils.notify("File not found: " .. path, vim.log.levels.ERROR)

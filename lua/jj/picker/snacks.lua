@@ -89,9 +89,16 @@ function M.status(opts, files)
 	local snacks = require("snacks")
 	local snacks_opts = get_snacks_opts(opts)
 
+	-- `<CR>` is handled by Snacks, not by us: without a `cwd` on the item, it would look for
+	-- the relative `file` in Neovim's directory. The `cwd` of the picker is not used for that.
+	local scope = context.cwd()
+	for _, item in ipairs(files) do
+		item.cwd = scope
+	end
+
 	local merged_opts = vim.tbl_deep_extend("force", snacks_opts, {
 		source = "jj",
-		cwd = context.cwd(),
+		cwd = scope,
 		items = files,
 		title = "JJ Status",
 		format = "git_status",
@@ -100,7 +107,7 @@ function M.status(opts, files)
 				picker:close()
 				if item and item.file then
 					vim.schedule(context.bind(function()
-						vim.cmd("edit " .. vim.fn.fnameescape(item.file))
+						vim.cmd("edit " .. vim.fn.fnameescape(utils.resolve_cwd_path(item.file)))
 						vim.cmd("Jdiff")
 					end))
 				end

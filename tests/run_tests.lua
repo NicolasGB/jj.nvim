@@ -1964,6 +1964,8 @@ window_test("status opens cwd-relative path despite destination local cwd", func
 			win_options = { winfixbuf = true },
 		})
 		vim.cmd("lcd " .. vim.fn.fnameescape(root))
+		-- jj status ran in root: its buffer belongs to that scope
+		require("jj.core.context").stamp(0, root)
 		vim.api.nvim_buf_set_lines(0, 0, -1, false, { "M file.txt" })
 		require("jj.cmd.status").handle_status_enter()
 		assert_equals(origin, vim.api.nvim_get_current_win())
@@ -2005,6 +2007,8 @@ for _, action in ipairs({ "open", "diff" }) do
 					win_options = { winfixbuf = true },
 				})
 				vim.cmd("lcd " .. vim.fn.fnameescape(root .. "/nvim"))
+				-- jj status ran in nvim/: its buffer belongs to that scope
+				require("jj.core.context").stamp(0, root .. "/nvim")
 				vim.api.nvim_buf_set_lines(0, 0, -1, false, { "A " .. path })
 				if action == "open" then
 					require("jj.cmd.status").handle_status_enter()
@@ -2701,6 +2705,45 @@ run_test("context: prompt answers run in the scope the prompt was opened in", fu
 		error(err)
 	end
 	assert_equals("/scope", seen)
+end)
+
+run_test("context: the snacks status picker opens files of the scope", function()
+	local context = require("jj.core.context")
+	local runner = require("jj.core.runner")
+	local picker = require("jj.picker")
+	local saved_execute, saved_config, saved_snacks = runner.execute, picker.config, package.loaded["snacks"]
+	local items
+	runner.execute = function()
+		return "M sub/a.txt\n", true
+	end
+	picker.config = { snacks = {} }
+	package.loaded["snacks"] = {
+		picker = {
+			pick = function(opts)
+				items = opts.items
+			end,
+		},
+	}
+	local ok, err = pcall(context.with, "/scope", picker.status)
+	runner.execute, picker.config, package.loaded["snacks"] = saved_execute, saved_config, saved_snacks
+	assert(ok, err)
+	assert_equals("sub/a.txt", items[1].file)
+	assert_equals("/scope", items[1].cwd)
+end)
+
+run_test("context: paths jj prints resolve against the scope", function()
+	local context = require("jj.core.context")
+	local dir = vim.fs.normalize(vim.fn.tempname())
+	vim.fn.mkdir(dir .. "/sub", "p")
+	assert_equals(dir .. "/sub/a.txt", context.with(dir, utils.resolve_cwd_path, "sub/a.txt"))
+	assert_equals(dir .. "/a.txt", context.with(dir .. "/sub", utils.resolve_cwd_path, "../a.txt"))
+	assert_equals("sub/a.txt", context.with(dir, utils.normalize_relative_path, dir .. "/sub/a.txt"))
+	-- The scope spelled through a symlink still matches
+	local real = vim.uv.fs_realpath(dir)
+	assert_equals("sub/a.txt", context.with(dir, utils.normalize_relative_path, real .. "/sub/a.txt"))
+	local outside, err = context.with(dir .. "/sub", utils.normalize_relative_path, dir .. "/a.txt")
+	assert_is_nil(outside)
+	assert_equals(true, err:find("outside", 1, true) ~= nil)
 end)
 
 print(string.format("\n=== Test Summary ==="))
