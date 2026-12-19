@@ -2640,6 +2640,47 @@ run_test("context: buffers keep the scope they were stamped with", function()
 	assert_is_nil(context.of_buffer(buf))
 end)
 
+run_test("context: the runner starts commands in the scope, and its callbacks keep it", function()
+	local context = require("jj.core.context")
+	local runner = require("jj.core.runner")
+	local dir = context.resolve(vim.fn.tempname() .. "/..") --[[@as string]]
+	local real = vim.uv.fs_realpath(dir)
+	local out = context.with(dir, runner.execute, { "pwd", "-P" })
+	assert_equals(real, vim.trim(out))
+	local raw = context.with(dir, runner.execute_raw, { "pwd", "-P" })
+	assert_equals(real, vim.trim(raw))
+	local seen
+	context.with(dir, runner.execute_async, { "pwd" }, function()
+		seen = context.cwd()
+	end)
+	vim.wait(2000, function()
+		return seen ~= nil
+	end)
+	assert_equals(dir, seen)
+end)
+
+run_test("context: keymaps of a plugin buffer run in its scope", function()
+	local context = require("jj.core.context")
+	local buffer = require("jj.core.buffer")
+	local buf = vim.api.nvim_create_buf(false, true)
+	context.stamp(buf, "/scope")
+	local seen
+	buffer.set_keymaps(buf, {
+		{
+			lhs = "<F9>",
+			rhs = function()
+				-- Leave the buffer first: the handler keeps the scope it was pressed in
+				vim.cmd("enew")
+				seen = context.cwd()
+			end,
+		},
+	})
+	vim.api.nvim_set_current_buf(buf)
+	vim.fn.maparg("<F9>", "n", false, true).callback()
+	assert_equals("/scope", seen)
+	vim.api.nvim_buf_delete(buf, { force = true })
+end)
+
 print(string.format("\n=== Test Summary ==="))
 print(string.format("Passed: %d", tests_passed))
 print(string.format("Failed: %d", tests_failed))

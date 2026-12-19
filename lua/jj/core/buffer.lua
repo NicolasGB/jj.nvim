@@ -1,6 +1,8 @@
 --- @class jj.core.buffer
 local M = {}
 
+local context = require("jj.core.context")
+
 --- @class jj.core.buffer.opts
 --- @field name? string Buffer name
 --- @field split? "horizontal"|"vertical"|"tab"|"current" Split type (default: "horizontal")
@@ -18,7 +20,7 @@ local M = {}
 --- @field modes? string|string[] Modes for the keymap (default: "n")
 --- @field mode? string Alias for modes
 --- @field lhs string Left-hand side of the keymap
---- @field rhs string|fun() Right-hand side of the keymap (string or function
+--- @field rhs string|fun(...): any Right-hand side of the keymap (string or function
 --- @field opts? table Additional keymap options
 
 --- @class jj.core.buffer.float_opts
@@ -71,6 +73,8 @@ function M.create(opts)
 	local window = require("jj.core.window")
 	local origin = window.get_origin()
 	local win = nil
+	-- Captured before a split can enter a window with another local directory.
+	local scope = context.cwd()
 
 	-- Handle window/split creation
 	local buf
@@ -111,6 +115,8 @@ function M.create(opts)
 	end
 
 	window.set_origin(win, origin)
+	-- The buffer belongs to the scope it was created in (`jj.core.context`).
+	context.stamp(buf, scope)
 
 	-- Set buffer name if provided (only if it doesn't already exist)
 	if opts.name then
@@ -198,6 +204,9 @@ function M.create_float(opts)
 
 	-- Create buffer, unless an existing one is shown again
 	local buf = opts.buf or vim.api.nvim_create_buf(false, true)
+	if not opts.buf then
+		context.stamp(buf)
+	end
 
 	-- Create floating window
 	local win = vim.api.nvim_open_win(buf, opts.enter or false, win_config)
@@ -374,6 +383,14 @@ function M.set_keymaps(buf, keymaps)
 			noremap = true,
 			silent = true,
 		}, keymap.opts or {})
+		if type(rhs) == "function" then
+			local handler = rhs
+			-- The action runs in the scope of the buffer it was pressed in, even once it switches
+			-- windows. Callbacks that run later (a prompt) need `context.bind`.
+			rhs = function(...)
+				return context.with(context.cwd(), handler, ...)
+			end
+		end
 		vim.keymap.set(modes, lhs, rhs, opts)
 	end
 end

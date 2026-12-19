@@ -16,6 +16,7 @@ local M = {}
 
 local utils = require("jj.utils")
 local buffer = require("jj.core.buffer")
+local context = require("jj.core.context")
 
 --- @type jj.ui.terminal.opts
 local opts = {}
@@ -631,7 +632,12 @@ function M.run_floating(cmd, keymaps, float_opts)
 	local origin = require("jj.core.window").get_origin()
 	local jj_cmd = require("jj.cmd")
 	keymaps = jj_cmd.merge_keymaps(keymaps or {}, jj_cmd.floating_keymaps())
-	float_opts = float_opts or {}
+	-- The command, the view's keymaps and its callbacks run in the scope of now.
+	local scope = context.cwd()
+	float_opts = vim.tbl_extend("force", {}, float_opts or {}, {
+		on_exit = context.bind(float_opts and float_opts.on_exit),
+		on_close = context.bind(float_opts and float_opts.on_close),
+	})
 
 	-- Clean up previous state if invalid
 	if state.floating_buf and not vim.api.nvim_buf_is_valid(state.floating_buf) then
@@ -700,6 +706,7 @@ function M.run_floating(cmd, keymaps, float_opts)
 	require("jj.core.window").set_origin(win, origin)
 	state.floating_buf = buf
 	vim.b[buf].jj_float_title = title
+	context.stamp(buf, scope)
 
 	local jid
 	local chan
@@ -708,7 +715,7 @@ function M.run_floating(cmd, keymaps, float_opts)
 		vim.api.nvim_win_set_buf(win, state.floating_buf)
 		jid = vim.fn.jobstart(cmd, {
 			term = true,
-			cwd = vim.fn.getcwd(),
+			cwd = scope,
 			env = build_env(),
 			on_exit = function(_, exit_code)
 				vim.schedule(function()
@@ -744,6 +751,7 @@ function M.run_floating(cmd, keymaps, float_opts)
 
 		jid = vim.fn.jobstart(cmd, {
 			pty = true,
+			cwd = scope,
 			width = vim.api.nvim_win_get_width(win),
 			height = vim.api.nvim_win_get_height(win),
 			env = build_env({ DFT_BACKGROUND = "light" }),
@@ -837,6 +845,8 @@ function M.run(cmd, keymaps)
 	end
 	local jj_cmd = require("jj.cmd")
 	keymaps = jj_cmd.merge_keymaps(keymaps or {}, jj_cmd.terminal_keymaps())
+	-- Captured before the split below, which can enter a window with another local directory.
+	local scope = context.cwd()
 
 	-- Clean up previous state if invalid
 	if state.buf and not vim.api.nvim_buf_is_valid(state.buf) then
@@ -888,6 +898,7 @@ function M.run(cmd, keymaps)
 	local win = vim.api.nvim_get_current_win()
 	require("jj.core.window").set_origin(win, origin)
 	buffer.pin(state.buf, win)
+	context.stamp(state.buf, scope)
 
 	vim.bo[state.buf].bufhidden = "wipe"
 
@@ -908,6 +919,7 @@ function M.run(cmd, keymaps)
 
 	local jid = vim.fn.jobstart(cmd, {
 		pty = true,
+		cwd = scope,
 		width = vim.api.nvim_win_get_width(win),
 		height = vim.api.nvim_win_get_height(win),
 		env = build_env({ DFT_BACKGROUND = "light" }),
@@ -1019,6 +1031,7 @@ end
 --- @return number|nil win Window handle, or nil on failure
 function M.run_tooltip(cmd, tool_opts)
 	tool_opts = tool_opts or {}
+	local scope = context.cwd()
 
 	-- Clean up previous state if invalid
 	if state.tooltip_buf and not vim.api.nvim_buf_is_valid(state.tooltip_buf) then
@@ -1088,9 +1101,11 @@ function M.run_tooltip(cmd, tool_opts)
 		return nil, nil
 	end
 	apply_scrollback(state.tooltip_buf)
+	context.stamp(state.tooltip_buf, scope)
 
 	state.tooltip_job_id = vim.fn.jobstart(cmd, {
 		pty = true,
+		cwd = scope,
 		width = vim.api.nvim_win_get_width(state.tooltip_win),
 		height = vim.api.nvim_win_get_height(state.tooltip_win),
 		env = build_env(),
