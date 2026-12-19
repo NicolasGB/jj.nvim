@@ -2542,6 +2542,35 @@ run_test("log: leave_log comes back to the log as it was, or runs it again after
 	end
 end)
 
+run_test("diff native: show and diff views call on_close back", function()
+	local terminal = require("jj.ui.terminal")
+	local saved_floating = terminal.run_floating
+	local saved_jj = package.loaded.jj
+	local received = {}
+	package.loaded.jj = { config = { diff = { backend = "native" } } }
+	terminal.run_floating = function(cmd, _, float_opts)
+		table.insert(received, { cmd = cmd[2], on_close = float_opts and float_opts.on_close })
+	end
+	local ok, err = pcall(function()
+		require("jj.diff.native")
+		local diff = require("jj.diff")
+		local back = function() end
+		diff.show_revision({ rev = "abc", on_close = back })
+		diff.diff_revisions({ left = "a", right = "b", on_close = back })
+		diff.show_revision({ rev = "abc" })
+		assert_equals("show", received[1].cmd)
+		assert_equals(back, received[1].on_close)
+		assert_equals("diff", received[2].cmd)
+		assert_equals(back, received[2].on_close)
+		assert_is_nil(received[3].on_close)
+	end)
+	terminal.run_floating = saved_floating
+	package.loaded.jj = saved_jj
+	if not ok then
+		error(err)
+	end
+end)
+
 print(string.format("\n=== Test Summary ==="))
 print(string.format("Passed: %d", tests_passed))
 print(string.format("Failed: %d", tests_failed))

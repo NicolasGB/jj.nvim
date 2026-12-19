@@ -597,10 +597,14 @@ function M.handle_log_diff()
 
 	local is_multiple = revsets:find(" ") ~= nil
 
+	-- Come back to the log once the diff closes, when its view replaced the log
+	local back = M.leave_log()
 	if not is_multiple then
-		diff.show_revision({ rev = revsets })
+		diff.show_revision({ rev = revsets, on_close = back })
 	else
-		diff.diff_revisions(selected_range(revsets))
+		local range = selected_range(revsets)
+		range.on_close = back
+		diff.diff_revisions(range)
 	end
 end
 
@@ -1228,6 +1232,8 @@ function M.handle_summary_diff(revset)
 	diff.show_revision({
 		rev = revset,
 		path = filepath.new_path,
+		-- Come back to the log once the diff closes, when its view replaced the log
+		on_close = M.leave_log(),
 	})
 end
 

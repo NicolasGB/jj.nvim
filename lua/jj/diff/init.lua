@@ -17,6 +17,7 @@ local utils = require("jj.utils")
 ---@field path? string         -- optional single-file filter
 ---@field backend? jj.diff.backend
 ---@field display? "floating"|"tab"|"split" -- hint to backend
+---@field on_close? fun()      -- called once the view closes; see jj.diff.BackendImpl
 
 ---@class jj.diff.revisions_opts
 ---@field left string          -- left/base revision
@@ -24,7 +25,11 @@ local utils = require("jj.utils")
 ---@field path? string         -- optional single-file filter
 ---@field backend? jj.diff.backend
 ---@field display? "floating"|"tab"|"split"
+---@field on_close? fun()      -- called once the view closes; see jj.diff.BackendImpl
 
+--- A backend whose view replaces the view it was opened from calls `on_close` once its view
+--- closes, so the caller can show its own view again. A backend that opens its own tab page
+--- leaves the previous view untouched and may ignore it.
 ---@class jj.diff.BackendImpl
 ---@field diff_current? fun(opts: jj.diff.current_opts)
 ---@field show_revision? fun(opts: jj.diff.revision_opts)
