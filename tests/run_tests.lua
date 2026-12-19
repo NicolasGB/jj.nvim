@@ -2868,6 +2868,47 @@ run_test("file: jj:// buffers write into the repository they were read from", fu
 	end
 end)
 
+run_test("args.take_repository takes a leading -R or --repository", function()
+	local take = jj_args.take_repository
+	local function check(input, args, dir)
+		local got_args, got_dir = take(input)
+		assert_table_equals(args, got_args, vim.inspect(input))
+		assert_equals(dir, got_dir, vim.inspect(input))
+	end
+	check({ "-R", "../other", "log" }, { "log" }, "../other")
+	check({ "--repository", "a b", "st" }, { "st" }, "a b")
+	check({ "-R../other", "log", "-r", "@" }, { "log", "-r", "@" }, "../other")
+	check({ "--repository=x" }, {}, "x")
+	check({ "log", "-R", "x" }, { "log", "-R", "x" }, nil)
+	check({ "-R" }, { "-R" }, nil)
+	check({}, {}, nil)
+end)
+
+run_test(":J -R runs the command in that repository", function()
+	local context = require("jj.core.context")
+	local cmd = require("jj.cmd")
+	local repo = vim.fs.normalize(vim.uv.fs_realpath(vim.fn.tempname()) or vim.fn.tempname())
+	vim.fn.mkdir(repo .. "/with space", "p")
+	repo = vim.fs.normalize(vim.uv.fs_realpath(repo) --[[@as string]])
+	vim.system({ "jj", "git", "init", repo .. "/with space" }):wait()
+	local saved_j = cmd.j
+	local seen
+	cmd.j = function(args)
+		seen = { args = args, cwd = context.cwd() }
+	end
+	local ok, err = pcall(function()
+		cmd.register_command()
+		vim.cmd("J -R " .. vim.fn.fnameescape(repo .. "/with space") .. " log -r @")
+		assert_table_equals({ "log", "-r", "@" }, seen.args)
+		assert_equals(repo .. "/with space", seen.cwd)
+	end)
+	cmd.j = saved_j
+	vim.fn.delete(repo, "rf")
+	if not ok then
+		error(err)
+	end
+end)
+
 print(string.format("\n=== Test Summary ==="))
 print(string.format("Passed: %d", tests_passed))
 print(string.format("Failed: %d", tests_failed))

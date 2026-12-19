@@ -1767,7 +1767,14 @@ end
 --- @param opts table Command options from nvim_create_user_command
 local function handle_j_command(opts)
 	-- fargs only splits on whitespace, so quotes would be kept as literal text
-	M.j(require("jj.core.args").split(opts.args or ""))
+	local args, dir = require("jj.core.args").take_repository(require("jj.core.args").split(opts.args or ""))
+	-- `-R <dir>` runs the whole command there, its interactive views included
+	local scope, scope_err = utils.resolve_scope(dir)
+	if not scope then
+		utils.notify(scope_err or "Invalid directory", vim.log.levels.ERROR)
+		return
+	end
+	context.with(scope, M.j, args)
 end
 
 -- Register the J and Jdiff commands
