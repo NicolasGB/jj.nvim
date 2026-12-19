@@ -2746,6 +2746,73 @@ run_test("context: paths jj prints resolve against the scope", function()
 	assert_equals(true, err:find("outside", 1, true) ~= nil)
 end)
 
+run_test("log: cwd shows the log of another repository and refreshes keep it", function()
+	local context = require("jj.core.context")
+	local log = require("jj.cmd.log")
+	local terminal = require("jj.ui.terminal")
+	local outer = vim.fs.normalize(vim.fn.tempname())
+	vim.fn.mkdir(outer .. "/inner repo", "p")
+	vim.fn.mkdir(outer .. "/plain", "p")
+	-- Neovim reports its directory as a real path (/private/var on macOS)
+	outer = vim.fs.normalize(vim.uv.fs_realpath(outer) --[[@as string]])
+	vim.system({ "jj", "git", "init", outer }):wait()
+	vim.system({ "jj", "git", "init", outer .. "/inner repo" }):wait()
+	local saved = {
+		run = terminal.run,
+		is_open = terminal.is_log_buffer_open,
+		notify = utils.notify,
+		cwd = vim.uv.cwd(),
+	}
+	local runs, notes = {}, {}
+	local saved_buf = terminal.state.buf
+	terminal.state.buf = vim.api.nvim_create_buf(false, true)
+	terminal.run = function(cmd)
+		table.insert(runs, { cmd = cmd, cwd = context.cwd() })
+	end
+	terminal.is_log_buffer_open = function()
+		return #runs > 0
+	end
+	utils.notify = function(msg)
+		table.insert(notes, msg)
+	end
+	local ok, err = pcall(function()
+		vim.cmd.cd(vim.fn.fnameescape(outer))
+		log.log({ cwd = "inner repo", revisions = "all()" })
+		assert_equals(outer .. "/inner repo", runs[1].cwd)
+		-- Neovim's directory moves on: the refresh stays on the inner repository and its revset
+		vim.cmd.cd(vim.fn.fnameescape(outer .. "/plain"))
+		log.refresh()
+		assert_equals(outer .. "/inner repo", runs[2].cwd)
+		assert_equals("all()", runs[2].cmd[#runs[2].cmd])
+		-- A fresh log without cwd shows the repository of Neovim's directory
+		log.log()
+		assert_equals(outer .. "/plain", runs[3].cwd)
+		-- Wrong directories are reported and leave the log alone
+		log.log({ cwd = outer .. "/missing" })
+		vim.fn.writefile({}, outer .. "/file")
+		log.log({ cwd = outer .. "/file" })
+		local tmp = vim.fs.normalize(vim.fn.tempname())
+		vim.fn.mkdir(tmp, "p")
+		log.log({ cwd = tmp })
+		assert_equals(3, #runs)
+		assert_equals(true, notes[1]:find("does not exist", 1, true) ~= nil)
+		assert_equals(true, notes[2]:find("Not a directory", 1, true) ~= nil)
+		assert_equals(true, notes[3]:find("Not in a jj repository", 1, true) ~= nil)
+		-- The log still refreshes the repository it showed
+		log.refresh()
+		assert_equals(outer .. "/plain", runs[4].cwd)
+	end)
+	terminal.run = saved.run
+	terminal.is_log_buffer_open = saved.is_open
+	terminal.state.buf = saved_buf
+	utils.notify = saved.notify
+	vim.cmd.cd(vim.fn.fnameescape(saved.cwd))
+	vim.fn.delete(outer, "rf")
+	if not ok then
+		error(err)
+	end
+end)
+
 print(string.format("\n=== Test Summary ==="))
 print(string.format("Passed: %d", tests_passed))
 print(string.format("Failed: %d", tests_failed))

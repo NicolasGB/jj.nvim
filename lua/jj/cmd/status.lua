@@ -174,12 +174,25 @@ function M.status_keymaps()
 	return cmd.resolve_keymaps_from_specs(cfg, specs)
 end
 
+local show_status
+
 --- Jujutsu status
---- @param opts? table Options for the status command
+--- @param opts? {notify?: boolean, cwd?: string} `cwd`: directory to run jj in, relative to the current one
 function M.status(opts)
 	if not utils.ensure_jj() then
 		return
 	end
+
+	local scope, scope_err = utils.resolve_scope(opts and opts.cwd)
+	if not scope then
+		utils.notify(scope_err or "Invalid directory", vim.log.levels.ERROR)
+		return
+	end
+	require("jj.core.context").with(scope, show_status, opts)
+end
+
+--- @param opts? {notify?: boolean}
+show_status = function(opts)
 
 	local cmd = { "jj", "status", "--no-pager" }
 
