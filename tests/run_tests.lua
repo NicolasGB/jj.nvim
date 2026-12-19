@@ -2049,7 +2049,8 @@ for _, entry in ipairs({
 				select = vim.ui.select,
 				execute_async = runner.execute_async,
 				is_log_buffer_open = terminal.is_log_buffer_open,
-				log = cmd_module.log,
+				-- Both modules refresh the log through jj.cmd.log
+				refresh = require("jj.cmd.log").refresh,
 			}
 			local ok, err = pcall(function()
 				local remotes = {
@@ -2075,7 +2076,7 @@ for _, entry in ipairs({
 				terminal.is_log_buffer_open = function()
 					return scenario ~= "closed"
 				end
-				cmd_module.log = function()
+				require("jj.cmd.log").refresh = function()
 					refreshed = true
 				end
 				runner.execute_async = function(cmd, callback)
@@ -2121,7 +2122,7 @@ for _, entry in ipairs({
 			vim.ui.select = saved.select
 			runner.execute_async = saved.execute_async
 			terminal.is_log_buffer_open = saved.is_log_buffer_open
-			cmd_module.log = saved.log
+			require("jj.cmd.log").refresh = saved.refresh
 			if not ok then
 				error(err)
 			end
@@ -2301,6 +2302,66 @@ run_test("parse_squash_args: empty revset values are errors, empty message is al
 	end
 	assert_table_equals({ message = "" }, cmd.parse_squash_args({ "--message=" }))
 	assert_table_equals({ message = "" }, cmd.parse_squash_args({ "-m", "" }))
+end)
+
+run_test("log: a refresh keeps the options the open log was shown with", function()
+	local log = require("jj.cmd.log")
+	local terminal = require("jj.ui.terminal")
+	local saved_run = terminal.run
+	local saved_open = terminal.is_log_buffer_open
+	local saved_store = terminal.store_cursor_position
+	local saved_ensure = utils.ensure_jj
+	local commands = {}
+	local open = false
+	terminal.run = function(cmd)
+		table.insert(commands, table.concat(cmd, " "))
+	end
+	terminal.is_log_buffer_open = function()
+		return open
+	end
+	terminal.store_cursor_position = function() end
+	utils.ensure_jj = function()
+		return true
+	end
+	local saved_buf = terminal.state.buf
+	terminal.state.buf = vim.api.nvim_create_buf(false, true)
+	local ok, err = pcall(function()
+		log.log({ revisions = "all()" })
+		open = true
+		-- A refresh of the open log keeps its revset.
+		log.refresh()
+		-- Explicit options replace the remembered ones.
+		log.log({ limit = 3 })
+		log.refresh()
+		-- Without options, the user asks for the default log, even with a log open.
+		log.log({ revisions = "all()" })
+		log.log()
+		log.refresh()
+		-- Without an open log, a refresh shows the default log.
+		log.log({ revisions = "all()" })
+		open = false
+		log.refresh()
+	end)
+	terminal.run = saved_run
+	terminal.is_log_buffer_open = saved_open
+	terminal.store_cursor_position = saved_store
+	utils.ensure_jj = saved_ensure
+	vim.api.nvim_buf_delete(terminal.state.buf, { force = true })
+	terminal.state.buf = saved_buf
+	if not ok then
+		error(err)
+	end
+	assert_table_equals({
+		"jj log --no-pager --revisions all()",
+		"jj log --no-pager --revisions all()",
+		"jj log --no-pager --limit 3",
+		"jj log --no-pager --limit 3",
+		"jj log --no-pager --revisions all()",
+		"jj log --no-pager",
+		"jj log --no-pager",
+		"jj log --no-pager --revisions all()",
+		"jj log --no-pager",
+	}, commands)
 end)
 
 print(string.format("\n=== Test Summary ==="))

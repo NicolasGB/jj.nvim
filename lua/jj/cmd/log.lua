@@ -414,8 +414,12 @@ local function is_reversed(cmd)
 	return false
 end
 
+--- The options of the last log shown. A refresh shows the log with them again so it keeps its revset.
+--- @type jj.cmd.log_opts
+local last_log_opts = {}
+
 --- Jujutsu log
---- @param opts? jj.cmd.log_opts Optional command options
+--- @param opts? jj.cmd.log_opts Optional command options, the default log without them
 function M.log(opts)
 	if not utils.ensure_jj() then
 		return
@@ -429,12 +433,21 @@ function M.log(opts)
 		vim.api.nvim_buf_clear_namespace(terminal.state.buf, log_special_mode_target_ns_id, 0, -1)
 	end
 
+	last_log_opts = opts or {}
+
 	local cmd = M.build_log_cmd(opts)
 	local buf = terminal.run(cmd, M.log_keymaps())
 	if buf then
 		-- The order of a selection depends on the order this buffer lists revisions in.
 		vim.b[buf].jj_log_reversed = is_reversed(cmd)
 	end
+end
+
+--- Show the open log again with the options it was shown with, so it keeps its revset.
+--- Without an open log, shows the default log like `M.log()`.
+--- For the plugin's own refreshes: `M.log()` stays the default log for users.
+function M.refresh()
+	M.log(terminal.is_log_buffer_open() and last_log_opts or nil)
 end
 
 ---
@@ -497,7 +510,7 @@ function M.handle_log_new(flag, ignore_immut)
 	runner.execute_async(cmd, function()
 		utils.notify(string.format(cfg.ok, revsets), vim.log.levels.INFO)
 		-- Refresh the log buffer after creating the change.
-		M.log()
+		M.refresh()
 	end, string.format(cfg.err, revsets))
 end
 
@@ -560,7 +573,7 @@ function M.handle_log_describe()
 	if revset then
 		require("jj.cmd").describe(nil, revset, nil, function()
 			-- Execute log
-			M.log()
+			M.refresh()
 			-- Restore previous cursor pos
 			terminal.restore_cursor_position()
 		end)
@@ -600,7 +613,7 @@ function M.handle_log_edit(ignore_immut, close_on_exit)
 			utils.notify(string.format("Editing change: `%s`", revset), vim.log.levels.INFO)
 			terminal.close_terminal_buffer()
 		else
-			M.log({})
+			M.refresh()
 		end
 	end, "Error editing change")
 end
@@ -641,7 +654,7 @@ function M.handle_log_abandon(ignore_immut)
 					text = "Abandoned changes: `%s`"
 				end
 				utils.notify(string.format(text, revsets), vim.log.levels.INFO)
-				M.log({})
+				M.refresh()
 			end, "Error abandoning change")
 		end
 	)
@@ -679,7 +692,7 @@ function M.handle_log_fetch()
 				end
 				runner.execute_async(cmd, function()
 					utils.notify(string.format("Successfully fetched from %s", target), vim.log.levels.INFO)
-					M.log({})
+					M.refresh()
 				end, "Error fetching from remote")
 			end
 		end)
@@ -689,7 +702,7 @@ function M.handle_log_fetch()
 		utils.notify("Fetching from remote...", vim.log.levels.INFO)
 		runner.execute_async(cmd, function()
 			utils.notify("Successfully fetched from remote", vim.log.levels.INFO)
-			M.log({})
+			M.refresh()
 		end, "Error fetching from remote")
 	end
 end
@@ -723,7 +736,7 @@ function M.handle_log_push_from_all()
 					utils.notify("Nothing changed.", vim.log.levels.INFO)
 				else
 					utils.notify(string.format("Successfully pushed bookmark `%s`", choice.name), vim.log.levels.INFO)
-					M.log({})
+					M.refresh()
 				end
 			end, string.format("Error pushing bookmark `%s`", choice.name))
 		else
@@ -753,7 +766,7 @@ function M.handle_log_push_bookmark()
 				utils.notify("Nothing changed.", vim.log.levels.INFO)
 			else
 				utils.notify(string.format("Successfully pushed bookmark for `%s`", revset), vim.log.levels.INFO)
-				M.log({})
+				M.refresh()
 			end
 		end, string.format("Error pushing bookmark for `%s`", revset))
 	end
@@ -895,7 +908,7 @@ function M.handle_log_bookmark_del()
 		local b_str = table.concat(b_names, " ")
 		runner.execute_async(cmd, function()
 			utils.notify(string.format("Deleted bookmark `%s`", b_str), vim.log.levels.INFO)
-			M.log({})
+			M.refresh()
 		end, string.format("Error deleting bookmark `%s`", b_str))
 	end
 
@@ -954,7 +967,7 @@ function M.handle_log_bookmark()
 								string.format("Created bookmark `%s` at `%s`", input, revset),
 								vim.log.levels.INFO
 							)
-							M.log({})
+							M.refresh()
 						end, "Error creating bookmark")
 					end
 				end)
@@ -963,7 +976,7 @@ function M.handle_log_bookmark()
 				local cmd = { "jj", "bookmark", "move", choice, "--to", revset, "-B" }
 				runner.execute_async(cmd, function()
 					utils.notify(string.format("Moved bookmark `%s` to `%s`", choice, revset), vim.log.levels.INFO)
-					M.log({})
+					M.refresh()
 				end, "Error moving bookmark")
 			end
 		end
@@ -1058,7 +1071,7 @@ function M.handle_log_quick_squash(interactive, alt)
 				error = string.format("Error squashing `%s` into it's parent", revset),
 			},
 			refresh = function()
-				M.log({})
+				M.refresh()
 			end,
 		})
 	end
@@ -1088,14 +1101,14 @@ function M.handle_log_split()
 			if exit_code == 0 then
 				utils.notify(string.format("Successfully split `%s`", revset), vim.log.levels.INFO)
 				vim.schedule(function()
-					M.log({})
+					M.refresh()
 				end)
 			else
 				utils.notify(string.format("Cancelled splitting `%s`", revset), vim.log.levels.WARN)
 				-- Since we previously replaced the floating with the split we actually want to re run the log cmd
 				if require("jj").config.terminal.window.type == "floating" then
 					vim.schedule(function()
-						M.log({})
+						M.refresh()
 					end)
 				end
 			end
@@ -1119,13 +1132,13 @@ function M.handle_log_resolve()
 		if exit_code == 0 then
 			utils.notify(string.format("Successfully resolved `%s`", revset), vim.log.levels.INFO)
 			vim.schedule(function()
-				M.log({})
+				M.refresh()
 			end)
 		else
 			-- Since we previously replaced the floating with the resolve we actually want to re run the log cmd
 			if require("jj").config.terminal.window.type == "floating" then
 				vim.schedule(function()
-					M.log({})
+					M.refresh()
 				end)
 			end
 		end
@@ -1880,7 +1893,7 @@ function M.handle_rebase_execute(mode, ignore_immut)
 
 		M.reset_special_mode()
 		-- Refresh log
-		M.log({})
+		M.refresh()
 	end, "Error during rebase.")
 end
 
@@ -1919,7 +1932,7 @@ function M.handle_squash_execute(mode, ignore_immut, interactive, alt)
 			error = "Error during squashing.",
 		},
 		refresh = function()
-			M.log({})
+			M.refresh()
 		end,
 		on_abort = M.reset_special_mode,
 		on_editor = M.reset_special_mode,
@@ -1973,7 +1986,7 @@ function M.handle_duplicate_execute(mode, ignore_immut)
 
 		M.reset_special_mode()
 		-- Refresh log
-		M.log({})
+		M.refresh()
 	end, "Error during duplication.")
 end
 

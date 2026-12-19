@@ -514,7 +514,7 @@ function M.squash(opts)
 	-- Only touch the log when it is open: the description editor must not open it otherwise
 	if terminal.is_log_buffer_open() then
 		run_opts.refresh = function()
-			M.log({})
+			log_module.refresh()
 		end
 	end
 
@@ -715,7 +715,7 @@ function M.bookmark_track()
 			runner.execute_async(cmd, function()
 				utils.notify(string.format("Bookmark `%s` is now tracked.", choice))
 				if log_open then
-					M.log()
+					log_module.refresh()
 				end
 			end, "Could not track bookmark")
 		end
@@ -742,7 +742,7 @@ function M.bookmark_forget()
 			runner.execute_async(cmd, function()
 				utils.notify(string.format("Bookmark `%s` is now untracked.", choice))
 				if log_open then
-					M.log()
+					log_module.refresh()
 				end
 			end, "Could not forget bookmark")
 		end
@@ -759,7 +759,7 @@ function M.undo()
 	runner.execute_async(cmd, function()
 		utils.notify("Command `undo` was succesful.", vim.log.levels.INFO)
 		if terminal.is_log_buffer_open() then
-			M.log({})
+			log_module.refresh()
 		end
 	end, "Failed to undo")
 end
@@ -774,7 +774,7 @@ function M.redo()
 	runner.execute_async(cmd, function()
 		utils.notify("Command `redo` was succesful.", vim.log.levels.INFO)
 		if terminal.is_log_buffer_open() then
-			M.log({})
+			log_module.refresh()
 		end
 	end, "Failed to redo")
 end
@@ -790,7 +790,7 @@ local function confirm_and_abandon(cmd, label)
 			runner.execute_async(cmd, function()
 				utils.notify("Change abandoned successfully.", vim.log.levels.INFO)
 				if terminal.is_log_buffer_open() then
-					M.log({})
+					log_module.refresh()
 				end
 			end, "Error abandoning change")
 		end
@@ -863,7 +863,7 @@ function M.fetch()
 				runner.execute_async(cmd, function()
 					utils.notify(string.format("Successfully fetched from %s", target), vim.log.levels.INFO)
 					if log_open then
-						M.log({})
+						log_module.refresh()
 					end
 				end, "Error fetching from remote")
 			end
@@ -875,7 +875,7 @@ function M.fetch()
 		runner.execute_async(cmd, function()
 			utils.notify("Successfully fetched from remote", vim.log.levels.INFO)
 			if log_open then
-				M.log({})
+				log_module.refresh()
 			end
 		end, "Error fetching from remote")
 	end
@@ -964,7 +964,7 @@ function M.push(opts)
 	runner.execute_async(cmd, function()
 		utils.notify("Successfully pushed to remote", vim.log.levels.INFO)
 		if log_open then
-			M.log({})
+			log_module.refresh()
 		end
 	end, "Error pushing to remote")
 end
@@ -1044,7 +1044,7 @@ function M.commit(description)
 			utils.notify("Committed.", vim.log.levels.INFO)
 			if should_refresh then
 				vim.schedule(function()
-					M.log()
+					log_module.refresh()
 				end)
 			end
 		end, "Failed to commit")
@@ -1061,7 +1061,7 @@ function M.commit(description)
 					utils.notify("Committed.", vim.log.levels.INFO)
 					if should_refresh then
 						vim.schedule(function()
-							M.log()
+							log_module.refresh()
 						end)
 					end
 				end, "Failed to commit")
@@ -1104,7 +1104,7 @@ function M.commit(description)
 			utils.notify("Committed.", vim.log.levels.INFO)
 			if should_refresh then
 				vim.schedule(function()
-					M.log()
+					log_module.refresh()
 				end)
 			end
 		end, "Failed to commit")
@@ -1144,7 +1144,7 @@ function M.tag_set(rev)
 				utils.notify(string.format("Tag `%s` set on `%s`.", input, rev), vim.log.levels.INFO)
 				if should_refresh then
 					vim.schedule(function()
-						M.log()
+						log_module.refresh()
 					end)
 				end
 			end, "Failed to set tag")
@@ -1168,7 +1168,7 @@ function M.tag_delete(tag)
 			utils.notify(string.format("Tag `%s` deleted.", tag), vim.log.levels.INFO)
 			if terminal.is_log_buffer_open() then
 				vim.schedule(function()
-					M.log()
+					log_module.refresh()
 				end)
 			end
 		end, "Failed to delete tag")
@@ -1194,7 +1194,7 @@ function M.tag_delete(tag)
 				utils.notify(string.format("Tag `%s` deleted.", choice), vim.log.levels.INFO)
 				if should_refresh then
 					vim.schedule(function()
-						M.log()
+						log_module.refresh()
 					end)
 				end
 			end, "Failed to delete tag")
@@ -1253,7 +1253,7 @@ function M.tag_push()
 							)
 							if should_refresh then
 								vim.schedule(function()
-									M.log()
+									log_module.refresh()
 								end)
 							end
 						end, "Failed to push tag")
@@ -1283,7 +1283,7 @@ function M.tag_push()
 					)
 					if should_refresh then
 						vim.schedule(function()
-							M.log()
+							log_module.refresh()
 						end)
 					end
 				end, "Failed to push tag")
@@ -1356,7 +1356,7 @@ function M.fetch_pr(opts)
 								vim.log.levels.INFO
 							)
 							if needs_refresh then
-								M.log({})
+								log_module.refresh()
 							end
 						end, "Failed to import git refs")
 					end,
@@ -1573,7 +1573,7 @@ function M.j(args)
 				runner.execute_async(vim.list_extend({ "jj", "edit" }, remaining_args), function()
 					utils.reload_changed_file_buffers()
 					if terminal.is_log_buffer_open() then
-						M.log({})
+						log_module.refresh()
 					end
 				end, "Error editing change")
 			end
