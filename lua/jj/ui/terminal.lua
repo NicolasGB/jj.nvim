@@ -456,6 +456,10 @@ function M.run_floating(cmd, keymaps, float_opts)
 
 	-- Close previous channel
 	if state.floating_chan then
+		-- Dismiss the summary when replacing its floating command view.
+		if state.floating_buf == state.buf then
+			M.close_tooltip()
+		end
 		vim.fn.chanclose(state.floating_chan)
 		state.floating_chan = nil
 	end
