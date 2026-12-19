@@ -2681,6 +2681,28 @@ run_test("context: keymaps of a plugin buffer run in its scope", function()
 	vim.api.nvim_buf_delete(buf, { force = true })
 end)
 
+run_test("context: prompt answers run in the scope the prompt was opened in", function()
+	local context = require("jj.core.context")
+	local saved_select = vim.ui.select
+	local pending
+	vim.ui.select = function(_, _, on_choice)
+		pending = on_choice
+	end
+	local seen
+	local ok, err = pcall(function()
+		context.with("/scope", utils.with_confirmation, true, "do it", function()
+			seen = context.cwd()
+		end)
+		-- The answer comes once the scope that opened the prompt is gone
+		pending("Yes")
+	end)
+	vim.ui.select = saved_select
+	if not ok then
+		error(err)
+	end
+	assert_equals("/scope", seen)
+end)
+
 print(string.format("\n=== Test Summary ==="))
 print(string.format("Passed: %d", tests_passed))
 print(string.format("Failed: %d", tests_failed))

@@ -1,4 +1,5 @@
 local runner = require("jj.core.runner")
+local context = require("jj.core.context")
 
 --- @class jj.utils
 local M = {
@@ -639,11 +640,11 @@ function M.open_pr_for_bookmark(bookmark)
 		format_item = function(item)
 			return item.name .. " (" .. item.url .. ")"
 		end,
-	}, function(choice)
+	}, context.bind(function(choice)
 		if choice then
 			open_pr_with_url(choice.url)
 		end
-	end)
+	end))
 end
 
 --- Resolve a revset to a single ID that `jj` accepts wherever a revision is
@@ -1273,11 +1274,11 @@ function M.with_confirmation(confirm, action, fn)
 
 	vim.ui.select({ "Yes", "No" }, {
 		prompt = ("Do you really want to %s?"):format(action),
-	}, function(choice)
+	}, context.bind(function(choice)
 		if choice == "Yes" then
 			fn()
 		end
-	end)
+	end))
 end
 
 return M

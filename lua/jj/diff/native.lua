@@ -1,4 +1,5 @@
 local utils = require("jj.utils")
+local context = require("jj.core.context")
 local buffer = require("jj.core.buffer")
 
 local diff = require("jj.diff")
@@ -50,9 +51,9 @@ local function open_revision(rev, path, enc)
 
 	vim.api.nvim_create_autocmd("BufWriteCmd", {
 		buffer = buf,
-		callback = function()
+		callback = context.bind(function()
 			file.write_revision_file(buf, change_id, rel_path, vim.v.cmdbang == 1)
-		end,
+		end),
 	})
 
 	vim.bo[buf].modified = false

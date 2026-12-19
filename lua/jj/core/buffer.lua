@@ -161,9 +161,9 @@ function M.create(opts)
 		vim.api.nvim_create_autocmd({ "BufWipeout", "BufDelete" }, {
 			buffer = buf,
 			once = true,
-			callback = function()
+			callback = context.bind(function()
 				opts.on_exit(buf)
-			end,
+			end),
 		})
 	end
 
@@ -254,9 +254,9 @@ function M.create_float(opts)
 		vim.api.nvim_create_autocmd({ "BufWipeout", "BufDelete" }, {
 			buffer = buf,
 			once = true,
-			callback = function()
+			callback = context.bind(function()
 				opts.on_exit(buf)
-			end,
+			end),
 		})
 	end
 

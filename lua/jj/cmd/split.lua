@@ -1,6 +1,7 @@
 local M = {}
 
 local utils = require("jj.utils")
+local context = require("jj.core.context")
 local terminal = require("jj.ui.terminal")
 local jj_args = require("jj.core.args")
 
@@ -67,14 +68,14 @@ function M.split(opts)
 		vim.ui.select(
 			{ "Yes", "No" },
 			{ prompt = string.format("The change `%s` is IMMUTABLE, do you still want to split it?", opts.rev or "@") },
-			function(item)
+			context.bind(function(item)
 				if item == "Yes" then
 					opts.ignore_immutable = true
 					local cmd = build_split_command(opts)
 					run_split(cmd)
 					return
 				end
-			end
+			end)
 		)
 	else
 		local cmd = build_split_command(opts)

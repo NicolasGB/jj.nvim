@@ -2,6 +2,7 @@
 local M = {}
 
 local utils = require("jj.utils")
+local context = require("jj.core.context")
 local runner = require("jj.core.runner")
 local terminal = require("jj.ui.terminal")
 
@@ -162,7 +163,7 @@ local function open_combine_description_editor(destination, sources, footer, on_
 	end, function()
 		on_close(applied)
 		if refresh then
-			vim.schedule(refresh)
+			vim.schedule(context.bind(refresh))
 		end
 	end, require("jj.cmd.describe").editor_keymaps())
 end
@@ -497,7 +498,7 @@ function M.run(opts)
 				-- Read right away, before anything else can add an operation
 				op_squash = combine_after and op_before and utils.current_operation_id() or nil
 				-- Scheduled so the editor opens after the squash terminal is closed
-				vim.schedule(function()
+				vim.schedule(context.bind(function()
 					if
 						not (
 							combine_after
@@ -513,7 +514,7 @@ function M.run(opts)
 					then
 						refresh()
 					end
-				end)
+				end))
 			else
 				utils.notify(messages.cancelled, vim.log.levels.WARN)
 				if opts.on_cancel then
@@ -521,7 +522,7 @@ function M.run(opts)
 				end
 				-- Since we previously replaced the floating with the squash we actually want to re run the log cmd
 				if refresh and require("jj").config.terminal.window.type == "floating" then
-					vim.schedule(refresh)
+					vim.schedule(context.bind(refresh))
 				end
 			end
 		end,

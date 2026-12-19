@@ -2,6 +2,7 @@
 local M = {}
 
 local utils = require("jj.utils")
+local context = require("jj.core.context")
 local runner = require("jj.core.runner")
 local terminal = require("jj.ui.terminal")
 local editor = require("jj.ui.editor")
@@ -418,12 +419,12 @@ function M.new(opts)
 
 		vim.ui.input({
 			prompt = "Parent(s) of the new change [default: @]",
-		}, function(input)
+		}, context.bind(function(input)
 			if input then
 				execute_new({ "jj", "new", input })
 			end
 			terminal.close_terminal_buffer()
-		end)
+		end))
 	else
 		-- Otherwise follow a classic flow for inputing
 		local cmd = { "jj", "new" }
@@ -448,7 +449,7 @@ function M.edit()
 	vim.ui.input({
 		prompt = "Change to edit: ",
 		default = "",
-	}, function(input)
+	}, context.bind(function(input)
 		if input then
 			runner.execute_async({ "jj", "edit", input }, function()
 				utils.reload_changed_file_buffers()
@@ -457,7 +458,7 @@ function M.edit()
 		else
 			terminal.close_terminal_buffer()
 		end
-	end)
+	end))
 end
 
 --- @class jj.cmd.squash_opts
@@ -557,7 +558,7 @@ function M.diff_history(opts)
 	end
 
 	-- Otherwise prompt the user for input
-	vim.ui.input({ prompt = "Range to diff with history" }, function(choice)
+	vim.ui.input({ prompt = "Range to diff with history" }, context.bind(function(choice)
 		if choice then
 			local range = parser.parse_diff_range(choice)
 			if range then
@@ -568,7 +569,7 @@ function M.diff_history(opts)
 		else
 			terminal.close_terminal_buffer()
 		end
-	end)
+	end))
 end
 
 -- Jujutsu rebase
@@ -581,7 +582,7 @@ function M.rebase()
 	vim.ui.input({
 		prompt = "Rebase destination: ",
 		default = "trunk()",
-	}, function(input)
+	}, context.bind(function(input)
 		if input then
 			local cmd = { "jj", "rebase", "-d", input }
 			utils.notify(string.format("Beginning rebase on %s", input), vim.log.levels.INFO)
@@ -592,7 +593,7 @@ function M.rebase()
 		else
 			terminal.close_terminal_buffer()
 		end
-	end)
+	end))
 end
 
 -- Jujutsu create bookmark
@@ -609,13 +610,13 @@ function M.bookmark_create(opts)
 	vim.ui.input({
 		prompt = "Bookmark name: ",
 		default = bookmark_prefix,
-	}, function(input)
+	}, context.bind(function(input)
 		if input then
 			-- Get the revset
 			vim.ui.input({
 				prompt = "Revset (default: @): ",
 				default = "@",
-			}, function(revset)
+			}, context.bind(function(revset)
 				revset = revset or "@"
 				local cmd = { "jj", "bookmark", "create", input, "-r", revset }
 				runner.execute_async(cmd, function()
@@ -625,11 +626,11 @@ function M.bookmark_create(opts)
 					)
 					M.log({})
 				end, "Error creating bookmark")
-			end)
+			end))
 		else
 			terminal.close_terminal_buffer()
 		end
-	end)
+	end))
 end
 
 -- Jujutsu bookmark move
@@ -646,12 +647,12 @@ function M.bookmark_move()
 
 	vim.ui.select(bookmarks, {
 		prompt = "Select bookmark to move: ",
-	}, function(choice)
+	}, context.bind(function(choice)
 		if choice then
 			vim.ui.input({
 				prompt = "New revset for bookmark '" .. choice .. "': ",
 				default = "@",
-			}, function(revset)
+			}, context.bind(function(revset)
 				if revset then
 					local cmd = { "jj", "bookmark", "move", choice, "--to", revset, "-B" }
 					runner.execute_async(cmd, function()
@@ -664,11 +665,11 @@ function M.bookmark_move()
 				else
 					terminal.close_terminal_buffer()
 				end
-			end)
+			end))
 		else
 			terminal.close_terminal_buffer()
 		end
-	end)
+	end))
 end
 
 -- Jujutsu delete bookmark
@@ -680,7 +681,7 @@ function M.bookmark_delete()
 	M.log({})
 	vim.ui.input({
 		prompt = "Bookmark name: ",
-	}, function(input)
+	}, context.bind(function(input)
 		if input then
 			local cmd = { "jj", "bookmark", "delete", input }
 			runner.execute_async(cmd, function()
@@ -690,7 +691,7 @@ function M.bookmark_delete()
 		else
 			terminal.close_terminal_buffer()
 		end
-	end)
+	end))
 end
 
 -- Jujutsu delete bookmark
@@ -707,7 +708,7 @@ function M.bookmark_track()
 
 	local log_open = terminal.is_log_buffer_open()
 
-	vim.ui.select(bookmarks, { prompt = "Which bookmark do you want to track?" }, function(choice)
+	vim.ui.select(bookmarks, { prompt = "Which bookmark do you want to track?" }, context.bind(function(choice)
 		if choice then
 			local cmd = { "jj", "bookmark", "track", choice, "--quiet" }
 			runner.execute_async(cmd, function()
@@ -717,7 +718,7 @@ function M.bookmark_track()
 				end
 			end, "Could not track bookmark")
 		end
-	end)
+	end))
 end
 
 -- Jujutsu forget bookmark
@@ -734,7 +735,7 @@ function M.bookmark_forget()
 
 	local log_open = terminal.is_log_buffer_open()
 
-	vim.ui.select(bookmarks, { prompt = "Which bookmark do you want to forget?" }, function(choice)
+	vim.ui.select(bookmarks, { prompt = "Which bookmark do you want to forget?" }, context.bind(function(choice)
 		if choice then
 			local cmd = { "jj", "bookmark", "forget", choice, "--quiet" }
 			runner.execute_async(cmd, function()
@@ -744,7 +745,7 @@ function M.bookmark_forget()
 				end
 			end, "Could not forget bookmark")
 		end
-	end)
+	end))
 end
 
 -- Jujutsu undo
@@ -811,13 +812,13 @@ function M.abandon(revs)
 	vim.ui.input({
 		prompt = "Change to abandon: ",
 		default = "",
-	}, function(input)
+	}, context.bind(function(input)
 		if input then
 			confirm_and_abandon({ "jj", "abandon", input }, input)
 		else
 			terminal.close_terminal_buffer()
 		end
-	end)
+	end))
 end
 
 -- Jujutsu fetch
@@ -848,7 +849,7 @@ function M.fetch()
 				end
 				return string.format("%s (%s)", item.name, item.url)
 			end,
-		}, function(choice)
+		}, context.bind(function(choice)
 			if choice then
 				local cmd = { "jj", "git", "fetch" }
 				local target = choice.name
@@ -865,7 +866,7 @@ function M.fetch()
 					end
 				end, "Error fetching from remote")
 			end
-		end)
+		end))
 	else
 		-- Only one remote, fetch from it directly
 		local cmd = { "jj", "git", "fetch" }
@@ -988,11 +989,11 @@ function M.open_pr(opts)
 		-- Prompt to select a bookmark
 		vim.ui.select(bookmarks, {
 			prompt = "Select bookmark to open PR for: ",
-		}, function(choice)
+		}, context.bind(function(choice)
 			if choice then
 				utils.open_pr_for_bookmark(choice)
 			end
-		end)
+		end))
 		-- Return early
 		return
 	end
@@ -1041,9 +1042,9 @@ function M.commit(description)
 		runner.execute_async(cmd, function()
 			utils.notify("Committed.", vim.log.levels.INFO)
 			if should_refresh then
-				vim.schedule(function()
+				vim.schedule(context.bind(function()
 					log_module.refresh()
-				end)
+				end))
 			end
 		end, "Failed to commit")
 		return
@@ -1052,22 +1053,22 @@ function M.commit(description)
 	local editor_mode = M.config.describe.editor.type or "buffer"
 	if editor_mode == "input" then
 		M.status()
-		vim.ui.input({ prompt = "Description: ", default = "" }, function(input)
+		vim.ui.input({ prompt = "Description: ", default = "" }, context.bind(function(input)
 			if input and not input:match("^%s*$") then
 				local cmd = { "jj", "commit", "--message=" .. input }
 				runner.execute_async(cmd, function()
 					utils.notify("Committed.", vim.log.levels.INFO)
 					if should_refresh then
-						vim.schedule(function()
+						vim.schedule(context.bind(function()
 							log_module.refresh()
-						end)
+						end))
 					end
 				end, "Failed to commit")
 			elseif input then
 				utils.notify("Description cannot be empty", vim.log.levels.ERROR)
 			end
 			terminal.close_terminal_buffer()
-		end)
+		end))
 		return
 	end
 
@@ -1101,9 +1102,9 @@ function M.commit(description)
 		runner.execute_async(cmd, function()
 			utils.notify("Committed.", vim.log.levels.INFO)
 			if should_refresh then
-				vim.schedule(function()
+				vim.schedule(context.bind(function()
 					log_module.refresh()
-				end)
+				end))
 			end
 		end, "Failed to commit")
 	end, keymaps)
@@ -1124,32 +1125,32 @@ function M.tag_set(rev)
 			M.log({})
 		end
 
-		vim.ui.input({ prompt = "Revision to tag: " }, function(input)
+		vim.ui.input({ prompt = "Revision to tag: " }, context.bind(function(input)
 			if input and not input:match("^%s*$") then
 				rev = input
 				M.tag_set(rev)
 			else
 			end
-		end)
+		end))
 		return
 	end
 
 	-- Ask the user for the tag name
-	vim.ui.input({ prompt = "Tag name: ", default = "" }, function(input)
+	vim.ui.input({ prompt = "Tag name: ", default = "" }, context.bind(function(input)
 		if input and not input:match("^%s*$") then
 			local cmd = { "jj", "tag", "set", input, "-r", rev }
 			runner.execute_async(cmd, function()
 				utils.notify(string.format("Tag `%s` set on `%s`.", input, rev), vim.log.levels.INFO)
 				if should_refresh then
-					vim.schedule(function()
+					vim.schedule(context.bind(function()
 						log_module.refresh()
-					end)
+					end))
 				end
 			end, "Failed to set tag")
 		elseif input then
 			utils.notify("Tag name cannot be empty", vim.log.levels.ERROR)
 		end
-	end)
+	end))
 end
 
 --- Jujutsu tag delete
@@ -1165,9 +1166,9 @@ function M.tag_delete(tag)
 		runner.execute_async(cmd, function()
 			utils.notify(string.format("Tag `%s` deleted.", tag), vim.log.levels.INFO)
 			if terminal.is_log_buffer_open() then
-				vim.schedule(function()
+				vim.schedule(context.bind(function()
 					log_module.refresh()
-				end)
+				end))
 			end
 		end, "Failed to delete tag")
 		return
@@ -1185,19 +1186,19 @@ function M.tag_delete(tag)
 		return
 	end
 
-	vim.ui.select(tags, { prompt = "Select tag to delete: " }, function(choice)
+	vim.ui.select(tags, { prompt = "Select tag to delete: " }, context.bind(function(choice)
 		if choice then
 			local cmd = { "jj", "tag", "delete", choice }
 			runner.execute_async(cmd, function()
 				utils.notify(string.format("Tag `%s` deleted.", choice), vim.log.levels.INFO)
 				if should_refresh then
-					vim.schedule(function()
+					vim.schedule(context.bind(function()
 						log_module.refresh()
-					end)
+					end))
 				end
 			end, "Failed to delete tag")
 		end
-	end)
+	end))
 end
 
 --- Push all tags but only on collocated reposiotries
@@ -1231,7 +1232,7 @@ function M.tag_push()
 			format_item = function(item)
 				return string.format("%s (%s)", item.name, item.url)
 			end,
-		}, function(choice)
+		}, context.bind(function(choice)
 			if choice then
 				local tags = utils.get_all_tags()
 				if not tags or #tags == 0 then
@@ -1241,7 +1242,7 @@ function M.tag_push()
 
 				vim.ui.select(tags, {
 					prompt = "Select tag to push: ",
-				}, function(tag_choice)
+				}, context.bind(function(tag_choice)
 					if tag_choice then
 						local cmd = { "git", "push", choice.name, tag_choice }
 						runner.execute_async(cmd, function()
@@ -1250,15 +1251,15 @@ function M.tag_push()
 								vim.log.levels.INFO
 							)
 							if should_refresh then
-								vim.schedule(function()
+								vim.schedule(context.bind(function()
 									log_module.refresh()
-								end)
+								end))
 							end
 						end, "Failed to push tag")
 					end
-				end)
+				end))
 			end
-		end)
+		end))
 	end
 
 	-- Otherwise we can push directly to the only remote
@@ -1271,7 +1272,7 @@ function M.tag_push()
 
 		vim.ui.select(tags, {
 			prompt = "Select tag to push: ",
-		}, function(tag_choice)
+		}, context.bind(function(tag_choice)
 			if tag_choice then
 				local cmd = { "git", "push", remotes[1].name, tag_choice }
 				runner.execute_async(cmd, function()
@@ -1280,13 +1281,13 @@ function M.tag_push()
 						vim.log.levels.INFO
 					)
 					if should_refresh then
-						vim.schedule(function()
+						vim.schedule(context.bind(function()
 							log_module.refresh()
-						end)
+						end))
 					end
 				end, "Failed to push tag")
 			end
-		end)
+		end))
 	end
 end
 
@@ -1324,7 +1325,7 @@ function M.fetch_pr(opts)
 		format_item = function(pr)
 			return string.format("#%s %s %s", pr.number, pr.title, pr.author)
 		end,
-	}, function(choice)
+	}, context.bind(function(choice)
 		if choice then
 			utils.notify("Pulling PR #" .. choice.number .. "...", vim.log.levels.INFO)
 			local pr = choice.number
@@ -1372,7 +1373,7 @@ function M.fetch_pr(opts)
 			-- Try and pull it once
 			try_fetch()
 		end
-	end)
+	end))
 end
 
 --- Parse arguments passed to `:J resolve`

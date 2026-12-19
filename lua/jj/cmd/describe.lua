@@ -2,6 +2,7 @@
 local M = {}
 
 local utils = require("jj.utils")
+local context = require("jj.core.context")
 local runner = require("jj.core.runner")
 local terminal = require("jj.ui.terminal")
 local editor = require("jj.ui.editor")
@@ -109,9 +110,9 @@ function M.describe(description, revset, opts, on_close)
 		end, function()
 			-- If an on close callback is provided, call it
 			if on_close then
-				vim.schedule(function()
+				vim.schedule(context.bind(function()
 					on_close()
-				end)
+				end))
 			end
 		end, describe_editor_keymaps())
 	else
@@ -124,7 +125,7 @@ function M.describe(description, revset, opts, on_close)
 		vim.ui.input({
 			prompt = "Description: ",
 			default = "",
-		}, function(input)
+		}, context.bind(function(input)
 			-- If the user inputed something, execute the describe command
 			if input then
 				execute_describe(input, revset, true)
@@ -132,11 +133,11 @@ function M.describe(description, revset, opts, on_close)
 			-- Close the current terminal when finished
 			terminal.close_terminal_buffer()
 			if on_close then
-				vim.schedule(function()
+				vim.schedule(context.bind(function()
 					on_close()
-				end)
+				end))
 			end
-		end)
+		end))
 	end
 end
 

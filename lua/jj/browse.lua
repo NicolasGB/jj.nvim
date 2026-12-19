@@ -2,6 +2,7 @@
 local M = {}
 
 local utils = require("jj.utils")
+local context = require("jj.core.context")
 
 --- Build a line anchor for a hosted-file URL.
 --- GitHub uses `#L<start>-L<end>` for ranges; GitLab uses `#L<start>-<end>`.
@@ -159,11 +160,11 @@ function M.browse(opts)
 		format_item = function(item)
 			return string.format("%s (%s)", item.name, item.url)
 		end,
-	}, function(choice)
+	}, context.bind(function(choice)
 		if choice then
 			browse_with_remote(choice)
 		end
-	end)
+	end))
 end
 
 function M.register_command()

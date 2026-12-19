@@ -2,6 +2,7 @@
 local M = {}
 
 local buffer = require("jj.core.buffer")
+local context = require("jj.core.context")
 
 --- @class jj.ui.editor.opts
 --- @field auto_insert? boolean Smart insert: enter insert mode when description is empty, stay in normal mode when one exists
@@ -98,6 +99,9 @@ end
 ---@param on_unload? fun(buf: string[])? Optional callback  with user text called when the buffer is closed
 ---@param keymaps? jj.core.buffer.keymap[] Optional keymaps for the buffer
 function M.open_editor(initial_text, on_write, on_unload, keymaps)
+	on_write = context.bind(on_write)
+	on_unload = context.bind(on_unload)
+
 	-- Initialize highlight groups once
 	init_highlights()
 
