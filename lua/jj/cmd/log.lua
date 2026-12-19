@@ -425,6 +425,9 @@ function M.log(opts)
 		return
 	end
 
+	-- A log shown again replaces any log kept aside
+	terminal.discard_parked_log()
+
 	-- If a log was already being displayed before this command we will want to maintain the cursor position
 	if terminal.is_log_buffer_open() then
 		terminal.store_cursor_position()
@@ -448,6 +451,60 @@ end
 --- For the plugin's own refreshes: `M.log()` stays the default log for users.
 function M.refresh()
 	M.log(terminal.is_log_buffer_open() and last_log_opts or nil)
+end
+
+--- The id of the current jj operation, or nil when it cannot be read.
+--- Every jj command that changes the repository creates a new operation.
+--- Unlike `utils.current_operation_id`, this snapshots the working copy, so files edited
+--- since the last jj command count as a change.
+--- @return string|nil
+local function current_operation()
+	local out = runner.execute({ "jj", "op", "log", "--no-graph", "--limit", "1", "--template", "id" }, nil, nil, true)
+	if not out or vim.trim(out) == "" then
+		return nil
+	end
+	return vim.trim(out)
+end
+
+--- Leave the open log for a view that comes back to it, such as a diff or an editor.
+--- Call the returned function once that view is done, wherever it signals it (an `on_close`,
+--- the callback of the command it ran...). It runs once, and:
+--- - when no jj operation happened since, shows the log again as it was (revset, cursor,
+---   scroll, selections), or leaves it alone when it is still showing;
+--- - otherwise runs the same log again (same options, same cursor), since it is outdated.
+--- Without an open log it does nothing, so callers can call it unconditionally.
+--- @return fun() back
+function M.leave_log()
+	if not terminal.is_log_buffer_open() then
+		return function() end
+	end
+
+	local log_opts = last_log_opts
+	local cursor = buffer.get_cursor(terminal.state.buf)
+	local operation = current_operation()
+	-- A floating view opened next keeps the log aside instead of wiping it
+	terminal.keep_log_on_replace()
+
+	local done = false
+	return function()
+		if done then
+			return
+		end
+		done = true
+
+		if operation and operation == current_operation() then
+			if terminal.restore_parked_log() then
+				return
+			end
+			-- The log still shows, or another view took its place since: leave them alone
+			if terminal.is_log_buffer_open() or terminal.has_floating_view() then
+				return
+			end
+		end
+
+		terminal.state.cursor_restore_pos = cursor
+		M.log(log_opts)
+	end
 end
 
 ---
