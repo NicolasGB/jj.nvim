@@ -3,6 +3,17 @@ local M = {}
 
 local utils = require("jj.utils")
 
+--- The scope (`jj.core.context`) for backends that find the repository on their own, from
+--- Neovim's directory: nil when the scope is that directory, so their commands stay unchanged.
+--- @return string|nil
+function M.foreign_scope()
+	local scope = require("jj.core.context").cwd()
+	if vim.fs.normalize(vim.fn.getcwd()) == scope then
+		return nil
+	end
+	return scope
+end
+
 ---@alias jj.diff.backend "native"|"diffview"|"codediff"|string
 
 ---@class jj.diff.current_opts

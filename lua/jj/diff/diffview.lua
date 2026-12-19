@@ -7,6 +7,13 @@ local diff = require("jj.diff")
 -- Diffvew Backend
 -----------------------------------------------------------------------
 
+--- `-C<dir>` when jj runs in another directory than Neovim's, so Diffview opens that repository.
+--- @return string
+local function scope_flag()
+	local scope = diff.foreign_scope()
+	return scope and (" -C" .. vim.fn.fnameescape(scope)) or ""
+end
+
 --- Givewn two changes, show their diff using diffview.nvim
 --- @param left string
 --- @param right string
@@ -21,7 +28,7 @@ local function diff_two_changes(left, right)
 		return
 	end
 
-	vim.cmd(string.format("DiffviewOpen %s..%s", commit_id_right, commit_id_left))
+	vim.cmd(string.format("DiffviewOpen%s %s..%s", scope_flag(), commit_id_right, commit_id_left))
 end
 
 --- Get the flag that `DiffviewFileHistory` reads a range of revisions from.
@@ -32,7 +39,9 @@ local function history_range_flag()
 	-- Ask Diffview for the adapter of the current directory, as `DiffviewFileHistory` does.
 	-- sindrets/diffview.nvim has no `get_adapter` and no Jujutsu adapter.
 	local ok, adapter = pcall(function()
-		local _, selected = require("diffview.vcs").get_adapter({ cmd_ctx = { path_args = {} } })
+		local _, selected = require("diffview.vcs").get_adapter({
+			cmd_ctx = { path_args = {}, cpath = diff.foreign_scope() },
+		})
 		return selected
 	end)
 	if ok and adapter and adapter.config_key == "jj" then
@@ -53,7 +62,15 @@ local function diff_two_changes_with_history(left, right)
 		return
 	end
 
-	vim.cmd(string.format("DiffviewFileHistory %s=%s..%s", history_range_flag(), commit_id_right, commit_id_left))
+	vim.cmd(
+		string.format(
+			"DiffviewFileHistory%s %s=%s..%s",
+			scope_flag(),
+			history_range_flag(),
+			commit_id_right,
+			commit_id_left
+		)
+	)
 end
 
 -- Register the diffview backend
@@ -79,7 +96,7 @@ diff.register_backend("diffview", {
 			return
 		end
 
-		vim.cmd(string.format("DiffviewOpen %s -- %s", commit_id, vim.fn.fnameescape(path)))
+		vim.cmd(string.format("DiffviewOpen%s %s -- %s", scope_flag(), commit_id, vim.fn.fnameescape(path)))
 		vim.cmd("DiffviewToggleFiles")
 	end,
 	show_revision = function(opts)

@@ -1736,6 +1736,30 @@ do
 		end
 	end
 
+	-- Diffview and CodeDiff find the repository from Neovim's directory: point them at the
+	-- scope when jj runs elsewhere, and leave their commands alone otherwise.
+	for _, case in ipairs({
+		{
+			backend = "diffview",
+			diff = "DiffviewOpen -C/other\\ repo base..target",
+			history = "DiffviewFileHistory -C/other\\ repo --range=base..target",
+		},
+		{
+			backend = "codediff",
+			diff = "CodeDiff --repo /other\\ repo base target",
+			history = "CodeDiff --repo /other\\ repo history base..target",
+		},
+	}) do
+		run_test(case.backend .. ": opens the repository of the scope", function()
+			local context = require("jj.core.context")
+			with_backend(case.backend, function(commands)
+				context.with("/other repo", diff.diff_revisions, { left = "base", right = "target" })
+				context.with("/other repo", diff.diff_history_revisions, { left = "base", right = "target" })
+				assert_table_equals({ case.diff, case.history }, commands)
+			end)
+		end)
+	end
+
 	-- Show a log of three revisions and select all of its lines.
 	local function with_selected_log(log_opts, reversed, callback)
 		local log = require("jj.cmd.log")

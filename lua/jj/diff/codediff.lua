@@ -4,6 +4,14 @@ local file = require("jj.file")
 ---@type jj.diff
 local diff = require("jj.diff")
 
+--- `--repo <dir>` when jj runs in another directory than Neovim's, so CodeDiff opens that
+--- repository. Older CodeDiff versions without `--repo` keep working in Neovim's directory.
+--- @return string
+local function repo_flag()
+	local scope = diff.foreign_scope()
+	return scope and (" --repo " .. vim.fn.fnameescape(scope)) or ""
+end
+
 ---@type {dirs: string[], files: string[]}[]
 local pending_launches = {}
 ---@type table<number, {dirs: string[], files: string[]}>
@@ -124,11 +132,11 @@ local function diff_two_changes(left, right)
 	--- allowing codediff to use the actual file instead of a virtual buffer.
 	local commit_id_current = utils.get_current_commit_id()
 	if commit_id_current == commit_id_left then
-		vim.cmd(string.format("CodeDiff %s", commit_id_right))
+		vim.cmd(string.format("CodeDiff%s %s", repo_flag(), commit_id_right))
 		return
 	end
 
-	vim.cmd(string.format("CodeDiff %s %s", commit_id_right, commit_id_left))
+	vim.cmd(string.format("CodeDiff%s %s %s", repo_flag(), commit_id_right, commit_id_left))
 end
 
 local function diff_two_changes_with_history(left, right)
@@ -142,8 +150,7 @@ local function diff_two_changes_with_history(left, right)
 		return
 	end
 
-	-- test
-	vim.cmd(string.format("CodeDiff history %s..%s", commit_id_right, commit_id_left))
+	vim.cmd(string.format("CodeDiff%s history %s..%s", repo_flag(), commit_id_right, commit_id_left))
 end
 
 -----------------------------------------------------------------------
