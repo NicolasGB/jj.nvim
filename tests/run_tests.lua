@@ -2364,6 +2364,213 @@ run_test("log: a refresh keeps the options the open log was shown with", functio
 	}, commands)
 end)
 
+run_test("terminal: a floating view keeps the log aside only when asked, and shows it again", function()
+	local terminal = require("jj.ui.terminal")
+	local state = terminal.state
+	terminal.setup({ window = { type = "floating", floating_width = 0.8, floating_height = 0.8 } })
+
+	local function show_log()
+		terminal.run_floating({ "echo", "log" }, nil, { title = " JJ Log " })
+		state.buf = state.floating_buf
+		assert_equals(true, vim.wait(2000, function()
+			return state.floating_buf_cmd == "log"
+		end), "log rendered")
+		return state.floating_buf
+	end
+	local function show_view(on_close)
+		terminal.run_floating({ "echo", "show" }, nil, { on_close = on_close })
+		assert_equals(true, vim.wait(2000, function()
+			return state.floating_buf_cmd == "show"
+		end), "view rendered")
+	end
+
+	-- Without a request, the view wipes the log as before.
+	local log_buf = show_log()
+	show_view()
+	assert_equals(false, vim.api.nvim_buf_is_valid(log_buf), "log wiped without a request")
+	terminal.close_floating_buffer()
+
+	-- A request expires with the event loop iteration it was made in.
+	log_buf = show_log()
+	terminal.keep_log_on_replace()
+	vim.wait(20)
+	show_view()
+	assert_equals(false, vim.api.nvim_buf_is_valid(log_buf), "log wiped after the request expired")
+	terminal.close_floating_buffer()
+
+	-- Asked right before, the view keeps the log aside and shows it again once closed.
+	log_buf = show_log()
+	terminal.keep_log_on_replace()
+	local closed = false
+	show_view(function()
+		closed = true
+		terminal.restore_parked_log()
+	end)
+	assert_equals(true, vim.api.nvim_buf_is_valid(log_buf), "log kept aside")
+	assert_equals(0, #vim.fn.win_findbuf(log_buf), "log hidden while the view shows")
+	assert_equals(true, terminal.has_parked_log(), "log parked")
+	terminal.close_floating_buffer()
+	assert_equals(true, vim.wait(1000, function()
+		return closed
+	end), "on_close ran")
+	assert_equals(log_buf, state.floating_buf, "log is the floating view again")
+	assert_equals(log_buf, state.buf, "log is the terminal buffer again")
+	assert_equals("log", state.floating_buf_cmd, "log command restored")
+	assert_equals(1, #vim.fn.win_findbuf(log_buf), "log shown in a window")
+	assert_equals(false, terminal.has_parked_log(), "nothing parked anymore")
+
+	-- Wiping a parked log leaves the view that replaced it alone.
+	terminal.keep_log_on_replace()
+	show_view()
+	local view_buf = state.floating_buf
+	terminal.discard_parked_log()
+	assert_equals(false, vim.api.nvim_buf_is_valid(log_buf), "parked log wiped")
+	assert_equals(view_buf, state.floating_buf, "view still the floating buffer")
+	assert_equals("show", state.floating_buf_cmd, "view command kept")
+	terminal.close_floating_buffer()
+end)
+
+run_test("log: leave_log comes back to the log as it was, or runs it again after a jj operation", function()
+	local log = require("jj.cmd.log")
+	local terminal = require("jj.ui.terminal")
+	local runner = require("jj.core.runner")
+	local saved = {
+		is_log_buffer_open = terminal.is_log_buffer_open,
+		keep_log_on_replace = terminal.keep_log_on_replace,
+		restore_parked_log = terminal.restore_parked_log,
+		discard_parked_log = terminal.discard_parked_log,
+		has_floating_view = terminal.has_floating_view,
+		store_cursor_position = terminal.store_cursor_position,
+		run = terminal.run,
+		execute = runner.execute,
+		ensure_jj = utils.ensure_jj,
+		buf = terminal.state.buf,
+		cursor = terminal.state.cursor_restore_pos,
+	}
+	local operation = "op1"
+	local open, restorable, floating = true, false, false
+	local calls = {}
+	terminal.is_log_buffer_open = function()
+		return open
+	end
+	terminal.keep_log_on_replace = function()
+		table.insert(calls, "keep")
+	end
+	terminal.restore_parked_log = function()
+		table.insert(calls, "restore")
+		return restorable
+	end
+	terminal.discard_parked_log = function() end
+	terminal.has_floating_view = function()
+		return floating
+	end
+	terminal.store_cursor_position = function() end
+	terminal.run = function(cmd)
+		table.insert(calls, table.concat(cmd, " "))
+	end
+	runner.execute = function()
+		return operation .. "\n", true
+	end
+	utils.ensure_jj = function()
+		return true
+	end
+	local buf = vim.api.nvim_create_buf(false, true)
+	vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "a", "b", "c" })
+	vim.api.nvim_win_set_buf(0, buf)
+	vim.api.nvim_win_set_cursor(0, { 2, 0 })
+	terminal.state.buf = buf
+
+	local ok, err = pcall(function()
+		log.log({ revisions = "all()" })
+		calls = {}
+
+		-- No jj operation, the parked log shows again: nothing runs.
+		restorable = true
+		local back = log.leave_log()
+		open = false
+		back()
+		back()
+		assert_table_equals({ "keep", "restore" }, calls, "restored once")
+
+		-- No jj operation and the log still shows: nothing runs.
+		open, restorable, calls = true, false, {}
+		log.leave_log()()
+		assert_table_equals({ "keep", "restore" }, calls, "left alone")
+
+		-- No jj operation, but another view took the place: nothing runs.
+		back = log.leave_log()
+		open, floating, calls = false, true, {}
+		back()
+		assert_table_equals({ "restore" }, calls, "other view left alone")
+
+		-- No jj operation and the log was closed (an editor): the same log runs again.
+		open, floating = true, false
+		back = log.leave_log()
+		open, calls = false, {}
+		back()
+		assert_table_equals({ "restore", "jj log --no-pager --revisions all()" }, calls, "log closed")
+		assert_table_equals({ 2, 0 }, terminal.state.cursor_restore_pos, "cursor restored")
+
+		-- A jj operation happened: the same log runs again, without trying to show the old one.
+		open = true
+		back = log.leave_log()
+		operation, calls = "op2", {}
+		back()
+		assert_table_equals({ "jj log --no-pager --revisions all()" }, calls, "outdated log runs again")
+
+		-- Without an open log, coming back does nothing.
+		open, calls = false, {}
+		log.leave_log()()
+		assert_table_equals({}, calls, "no log")
+	end)
+	for k, v in pairs(saved) do
+		if k == "execute" then
+			runner.execute = v
+		elseif k == "ensure_jj" then
+			utils.ensure_jj = v
+		elseif k == "buf" then
+			terminal.state.buf = v
+		elseif k == "cursor" then
+			terminal.state.cursor_restore_pos = v
+		else
+			terminal[k] = v
+		end
+	end
+	vim.api.nvim_buf_delete(buf, { force = true })
+	if not ok then
+		error(err)
+	end
+end)
+
+run_test("diff native: show and diff views call on_close back", function()
+	local terminal = require("jj.ui.terminal")
+	local saved_floating = terminal.run_floating
+	local saved_jj = package.loaded.jj
+	local received = {}
+	package.loaded.jj = { config = { diff = { backend = "native" } } }
+	terminal.run_floating = function(cmd, _, float_opts)
+		table.insert(received, { cmd = cmd[2], on_close = float_opts and float_opts.on_close })
+	end
+	local ok, err = pcall(function()
+		require("jj.diff.native")
+		local diff = require("jj.diff")
+		local back = function() end
+		diff.show_revision({ rev = "abc", on_close = back })
+		diff.diff_revisions({ left = "a", right = "b", on_close = back })
+		diff.show_revision({ rev = "abc" })
+		assert_equals("show", received[1].cmd)
+		assert_equals(back, received[1].on_close)
+		assert_equals("diff", received[2].cmd)
+		assert_equals(back, received[2].on_close)
+		assert_is_nil(received[3].on_close)
+	end)
+	terminal.run_floating = saved_floating
+	package.loaded.jj = saved_jj
+	if not ok then
+		error(err)
+	end
+end)
+
 print(string.format("\n=== Test Summary ==="))
 print(string.format("Passed: %d", tests_passed))
 print(string.format("Failed: %d", tests_failed))

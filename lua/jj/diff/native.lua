@@ -147,13 +147,13 @@ diff.register_backend("native", {
 		local terminal = require("jj.ui.terminal")
 
 		local cmd = { "jj", "show", "-r", opts.rev, "--quiet", "--no-pager" }
-		terminal.run_floating(cmd)
+		terminal.run_floating(cmd, nil, { on_close = opts.on_close })
 	end,
 	diff_revisions = function(opts)
 		local terminal = require("jj.ui.terminal")
 
 		local cmd = { "jj", "diff", "-f", opts.left, "-t", opts.right, "--quiet", "--no-pager" }
-		terminal.run_floating(cmd)
+		terminal.run_floating(cmd, nil, { on_close = opts.on_close })
 	end,
 	diff_history_revisions = function(_)
 		utils.notify(

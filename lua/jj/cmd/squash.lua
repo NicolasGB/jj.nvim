@@ -124,8 +124,7 @@ end
 
 --- Open the plugin's description editor (the one `describe` uses), pre-filled with the
 --- descriptions to combine like jj does. When `refresh` is given the log terminal is closed while the
---- editor is open and `refresh` reopens it afterwards (with the cursor where it was); without it the
---- log is left alone.
+--- editor is open and `refresh` reopens it afterwards; without it the log is left alone.
 --- @param destination string Description of the destination, "" when it has none
 --- @param sources string[] Descriptions of the squashed revisions
 --- @param footer string Last `JJ:` line, telling what writing and closing do
@@ -149,7 +148,6 @@ local function open_combine_description_editor(destination, sources, footer, on_
 	table.insert(lines, footer)
 
 	if refresh then
-		terminal.store_cursor_position()
 		terminal.close_terminal_buffer()
 	end
 
@@ -164,10 +162,7 @@ local function open_combine_description_editor(destination, sources, footer, on_
 	end, function()
 		on_close(applied)
 		if refresh then
-			vim.schedule(function()
-				refresh()
-				terminal.restore_cursor_position()
-			end)
+			vim.schedule(refresh)
 		end
 	end, require("jj.cmd.describe").editor_keymaps())
 end
@@ -382,7 +377,7 @@ end
 --- @field what string What is squashed, for notifications and errors (e.g. "`a` into `b`")
 --- @field messages jj.cmd.squash.messages
 --- @field title? string Title of the interactive floating terminal
---- @field refresh? fun() Reopens the log. Without it the log is left alone (no terminal closed around the editor, nothing reloaded)
+--- @field refresh? fun() Reopens the log, called at most once (`back` of `leave_log`). Without it the log is left alone (no terminal closed around the editor, nothing reloaded)
 --- @field on_abort? fun() The squash could not even start (its descriptions can't be read)
 --- @field on_editor? fun() Called right before the description editor of a non-interactive squash opens
 --- @field on_success? fun(interactive: boolean) The squash command succeeded, before `refresh`

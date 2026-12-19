@@ -22,6 +22,7 @@ local M = {}
 --- @field opts? table Additional keymap options
 
 --- @class jj.core.buffer.float_opts
+--- @field buf? integer Existing buffer to show instead of creating one
 --- @field name? string Buffer name
 --- @field width? number Window width (default: 80% of columns)
 --- @field height? number Window height (default: 80% of lines)
@@ -195,8 +196,8 @@ function M.create_float(opts)
 		win_config.title_pos = opts.title_pos or "center"
 	end
 
-	-- Create buffer
-	local buf = vim.api.nvim_create_buf(false, true)
+	-- Create buffer, unless an existing one is shown again
+	local buf = opts.buf or vim.api.nvim_create_buf(false, true)
 
 	-- Create floating window
 	local win = vim.api.nvim_open_win(buf, opts.enter or false, win_config)
