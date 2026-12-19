@@ -1139,7 +1139,7 @@ end
 
 --- Handle diff action in summary tooltip
 --- Diffs the file at revset against its parent (revset-)
---- Opens a floating diff, and returns focus to tooltip when closed
+--- Returns to the tooltip if its log remains open
 --- @param revset string The revision being viewed
 function M.handle_summary_diff(revset)
 	local line = vim.api.nvim_get_current_line()
