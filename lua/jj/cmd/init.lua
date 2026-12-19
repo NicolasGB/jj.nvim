@@ -513,9 +513,7 @@ function M.squash(opts)
 	}
 	-- Only touch the log when it is open: the description editor must not open it otherwise
 	if terminal.is_log_buffer_open() then
-		run_opts.refresh = function()
-			log_module.refresh()
-		end
+		run_opts.refresh = log_module.leave_log()
 	end
 
 	squash.run(run_opts)

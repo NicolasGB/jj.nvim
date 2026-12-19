@@ -628,16 +628,10 @@ end
 
 --- Handle describing a log line
 function M.handle_log_describe()
-	-- Store the cursor pos for when we exit the describe
-	terminal.store_cursor_position()
 	local revset = get_revset()
 	if revset then
-		require("jj.cmd").describe(nil, revset, nil, function()
-			-- Execute log
-			M.refresh()
-			-- Restore previous cursor pos
-			terminal.restore_cursor_position()
-		end)
+		-- Come back to the log once the editor closes
+		require("jj.cmd").describe(nil, revset, nil, M.leave_log())
 	else
 		utils.notify("No valid revision found in the log line", vim.log.levels.ERROR)
 	end
@@ -1131,9 +1125,7 @@ function M.handle_log_quick_squash(interactive, alt)
 				cancelled = string.format("Cancelled squashing `%s` into it's parent", revset),
 				error = string.format("Error squashing `%s` into it's parent", revset),
 			},
-			refresh = function()
-				M.refresh()
-			end,
+			refresh = M.leave_log(),
 		})
 	end
 
@@ -1156,23 +1148,17 @@ function M.handle_log_split()
 		return
 	end
 
+	-- Come back to the log once the split exits, whether it split or not
+	local back = M.leave_log()
 	require("jj.cmd").split({
 		rev = revset,
 		on_exit = function(exit_code)
 			if exit_code == 0 then
 				utils.notify(string.format("Successfully split `%s`", revset), vim.log.levels.INFO)
-				vim.schedule(function()
-					M.refresh()
-				end)
 			else
 				utils.notify(string.format("Cancelled splitting `%s`", revset), vim.log.levels.WARN)
-				-- Since we previously replaced the floating with the split we actually want to re run the log cmd
-				if require("jj").config.terminal.window.type == "floating" then
-					vim.schedule(function()
-						M.refresh()
-					end)
-				end
 			end
+			vim.schedule(back)
 		end,
 	})
 end
@@ -1189,20 +1175,13 @@ function M.handle_log_resolve()
 		return
 	end
 
+	-- Come back to the log once the resolve exits, whether it resolved or not
+	local back = M.leave_log()
 	local exit_func = function(exit_code)
 		if exit_code == 0 then
 			utils.notify(string.format("Successfully resolved `%s`", revset), vim.log.levels.INFO)
-			vim.schedule(function()
-				M.refresh()
-			end)
-		else
-			-- Since we previously replaced the floating with the resolve we actually want to re run the log cmd
-			if require("jj").config.terminal.window.type == "floating" then
-				vim.schedule(function()
-					M.refresh()
-				end)
-			end
 		end
+		vim.schedule(back)
 	end
 
 	require("jj.cmd.resolve").resolve_with_strategies(
@@ -1994,9 +1973,7 @@ function M.handle_squash_execute(mode, ignore_immut, interactive, alt)
 			cancelled = string.format("Cancelled squashing `%s` into `%s`", revsets, destination_revset),
 			error = "Error during squashing.",
 		},
-		refresh = function()
-			M.refresh()
-		end,
+		refresh = M.leave_log(),
 		on_abort = M.reset_special_mode,
 		on_editor = M.reset_special_mode,
 		on_success = function(was_interactive)
