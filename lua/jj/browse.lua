@@ -166,6 +166,8 @@ function M.browse(opts)
 	end))
 end
 
+context.entry_points(M, { "browse" })
+
 function M.register_command()
 	vim.api.nvim_create_user_command("Jbrowse", function(cmdopts)
 		M.browse(cmdopts)

@@ -15,7 +15,7 @@ public functions of these modules:
 
 Parameters written `name?` are optional, and a table whose fields are all optional can be omitted. Most functions first check
 that jj is installed and report an error otherwise. Most functions are asynchronous: they return immediately and report their result with
-a notification.
+a notification. They run in the repository of the current file, like the [commands](./commands#which-repository-a-command-runs-in).
 
 ::: tip
 Functions that take no argument can be bound directly:
@@ -80,7 +80,7 @@ Opens the [log buffer](../features/log). If a log buffer is already open, the cu
 | `no_graph` | `boolean` | `false` | Add `--no-graph`. |
 | `limit` | `integer` | none | Add `--limit <n>`. |
 | `revisions` | `string` | none | Add `--revisions <revset>`. |
-| `cwd` | `string` | Neovim's directory | Directory inside the repository to open the log of. Absolute or relative to the current directory, spaces allowed. An invalid path (missing, not a directory, not in a jj repository) shows an error and leaves the open log as it is. |
+| `cwd` | `string` | the [current file's repository](./commands#which-repository-a-command-runs-in) | Directory inside the repository to open the log of. Absolute or relative to the current directory, spaces allowed. An invalid path (missing, not a directory, not in a jj repository) shows an error and leaves the open log as it is. |
 | `raw_flags` | `string[]` | none | Flags appended after `jj log --no-pager`. When set, every other field is ignored. `--no-pager` is dropped from it. |
 
 ```lua
@@ -576,7 +576,7 @@ Resolves the revision `item.rev` the way the conflict picker does, applying `cmd
 local file = require("jj.file")
 ```
 
-A `path` is `"%"` (the current file), an absolute path or a path relative to the working directory. The file encoding, byte order mark and
+A `path` is `"%"` (the current file), an absolute path or a path relative to the directory the function [runs in](./commands#which-repository-a-command-runs-in). The file encoding, byte order mark and
 line endings are preserved.
 
 ### `file.read_target(opts?)`

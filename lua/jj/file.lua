@@ -478,6 +478,8 @@ function M.open_target(opts)
 	vim.bo[buf].modifiable = not utils.is_change_immutable(change_id)
 end
 
+context.entry_points(M, { "read_target", "open_target" })
+
 --- Complete `<rev>:<file>` arguments for file commands.
 --- @param arglead string
 --- @return string[]
@@ -494,7 +496,8 @@ local function complete_target(arglead)
 		"-r",
 		rev,
 	}
-	local out, ok = runner.execute(cmd, nil, nil, true)
+	-- The files of the repository the command will run in
+	local out, ok = context.with(context.start(), runner.execute, cmd, nil, nil, true)
 	if not ok or not out then
 		return {}
 	end

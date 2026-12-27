@@ -15,7 +15,9 @@ COMMANDS                                        *jj-commands*
 :J                      With no arguments, runs :J log
 
                                                 *:J*
-:J {args}               Runs one of the jj-nvim subcommands
+:J {args}               Runs one of the jj-nvim subcommands, in the repository
+                        of the current file, else of Neovim's directory. Runs at
+                        its root: relative paths in {args} start there.
 
                                                 *:J_-R*
 :J -R {dir} {args}      Run the whole command in the jj repository containing

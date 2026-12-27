@@ -85,24 +85,24 @@ function M.get_jj_root()
 end
 
 --- The scope a command asked for with a `cwd` option (`jj.core.context`).
---- Without one, the current scope. A `cwd` is resolved against the current scope and must be a
---- directory inside a jj repository.
+--- Without one, the scope an action starts in (`context.start`). A `cwd` is resolved against
+--- the current scope and can be any directory of a jj repository: the scope is its root.
 --- @param cwd? string
 --- @return string|nil scope
 --- @return string|nil err Why `cwd` cannot be used
 function M.resolve_scope(cwd)
 	if cwd == nil then
-		return context.cwd(), nil
+		return context.start(), nil
 	end
 	local dir, err = context.resolve(cwd)
 	if not dir then
 		return nil, err
 	end
-	local _, ok = context.with(dir, runner.execute, { "jj", "root" }, nil, nil, true)
-	if not ok then
+	local root = context.workspace_root(dir)
+	if not root then
 		return nil, "Not in a jj repository: " .. dir
 	end
-	return dir, nil
+	return root, nil
 end
 
 --- Check for Unix absolute paths, Windows drive paths, or Windows UNC paths.

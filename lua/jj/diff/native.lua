@@ -30,6 +30,7 @@ local function open_revision(rev, path, enc)
 	end
 
 	local buf = vim.api.nvim_create_buf(false, true)
+	context.stamp(buf)
 
 	local buf_name = string.format("jj://%s/%s", change_id, rel_path)
 	file.set_buf_encoding(buf, used_enc)

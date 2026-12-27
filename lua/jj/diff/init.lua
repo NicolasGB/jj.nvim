@@ -143,6 +143,9 @@ function M.open(kind, opts)
 	end
 end
 
+-- Every function below goes through `open`
+require("jj.core.context").entry_points(M, { "open" })
+
 --- Diff current buffer against a revision
 ---@param opts? jj.diff.current_opts
 function M.diff_current(opts)

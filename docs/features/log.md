@@ -51,7 +51,7 @@ The new revset only lasts until the next time you open the log from scratch (`:J
 
 ### Open the log of another repository
 
-The log of a repository other than the one Neovim is in is useful for a repository cloned inside another one, such as a vendored dependency, or for a dotfiles or notes repository you want to reach from anywhere with a keymap. Run `:J` with `-R` and a directory first:
+From a file of another repository, `:J log` opens the log of that repository. To open a repository without opening one of its files first, such as a vendored dependency, or a dotfiles or notes repository you want to reach from anywhere with a keymap, run `:J` with `-R` and a directory first:
 
 ```vim
 :J -R ~/notes log
@@ -66,7 +66,7 @@ A path that does not exist, is not a directory or is not inside a jj repository 
 
 Once the log is open, everything started from it runs in the repository it was opened in: actions, prompts, the describe editor, diffs, files opened from it, `jj://` revision buffers and refreshes. This holds even after Neovim's directory changes (`:cd`, `:lcd`, `autochdir`, project plugins). A refresh keeps both the revset and the repository.
 
-A new `:J log` typed from a normal buffer uses Neovim's current directory. Typed from a jj.nvim buffer (log, status, a `jj://` file), it uses that buffer's repository.
+A new `:J log` opens the repository of the buffer you type it from: the one of the file, or the one a jj.nvim buffer (log, status, a `jj://` file) was opened in. See [Which repository a command runs in](../reference/commands#which-repository-a-command-runs-in).
 
 ### Close the log after editing
 

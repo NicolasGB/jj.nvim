@@ -1763,6 +1763,36 @@ function M.j(args)
 	end
 end
 
+-- `log` and `status` are not here: they take a `cwd`, and start with `utils.resolve_scope`.
+context.entry_points(M, {
+	"j",
+	"describe",
+	"split",
+	"resolve",
+	"new",
+	"edit",
+	"squash",
+	"diff",
+	"diff_history",
+	"rebase",
+	"bookmark_create",
+	"bookmark_move",
+	"bookmark_delete",
+	"bookmark_track",
+	"bookmark_forget",
+	"undo",
+	"redo",
+	"abandon",
+	"fetch",
+	"push",
+	"open_pr",
+	"commit",
+	"tag_set",
+	"tag_delete",
+	"tag_push",
+	"fetch_pr",
+})
+
 -- Handle J command with subcommands and direct jj passthrough
 --- @param opts table Command options from nvim_create_user_command
 local function handle_j_command(opts)

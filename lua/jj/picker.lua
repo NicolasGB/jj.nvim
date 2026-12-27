@@ -396,4 +396,6 @@ function M.conflict_sections()
 	end
 end
 
+context.entry_points(M, { "status", "file_history", "conflict", "conflict_sections" })
+
 return M

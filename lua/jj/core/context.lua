@@ -12,6 +12,10 @@
 --- - the runner and the terminal start jj in `M.cwd()`;
 --- - buffers the plugin creates remember it (`M.stamp`), so their keymaps run in it again;
 --- - callbacks that run later (a prompt, a job exit, `vim.schedule`) keep it with `M.bind`.
+---
+--- An action started from a file of another repository runs in that one (`M.start`). Only the
+--- entry points look at the file: what runs from them follows the scope, whatever buffer is
+--- current by then.
 local M = {}
 
 --- The scope of the code running now, set by `M.with` for as long as its function runs.
@@ -67,6 +71,65 @@ end
 --- @return string
 function M.cwd()
 	return M.current() or vim.fs.normalize(vim.uv.cwd() or ".")
+end
+
+--- The root of the workspace `dir` is in, as `jj root` prints it.
+--- @param dir string Absolute directory. One not created yet counts as its nearest existing parent.
+--- @return string|nil root Nil outside of a workspace
+function M.workspace_root(dir)
+	while vim.fn.isdirectory(dir) == 0 and vim.fs.dirname(dir) ~= dir do
+		dir = vim.fs.dirname(dir)
+	end
+	-- Not through the runner, which starts jj in the scope: this is what finds it.
+	-- `vim.system` throws when jj is not installed, which `utils.ensure_jj` reports.
+	local ok, result = pcall(function()
+		return vim.system({ "jj", "root" }, { cwd = dir, text = true }):wait()
+	end)
+	if not ok or result.code ~= 0 then
+		return nil
+	end
+	return vim.fs.normalize(vim.trim(result.stdout), { expand_env = false })
+end
+
+--- The workspace of the file in the current buffer.
+--- @return string|nil root Nil when the buffer is not a file on disk or is outside a workspace
+local function file_workspace()
+	if vim.bo.buftype ~= "" then
+		return nil
+	end
+	-- A file name can contain a `$` (`routes/$id.tsx`)
+	local path = vim.fs.normalize(vim.api.nvim_buf_get_name(0), { expand_env = false })
+	-- Not absolute: unnamed, or a URI of another plugin (`jj://` buffers have a stamp)
+	if not (vim.startswith(path, "/") or path:match("^%a:/")) or vim.fn.isdirectory(path) == 1 then
+		return nil
+	end
+	return M.workspace_root(vim.fs.dirname(path))
+end
+
+--- The scope an action started by the user runs in: the current scope, else the root of the
+--- workspace of the file in the current buffer, else the one of Neovim's working directory.
+--- Only for entry points: code that runs from an action uses `M.cwd()`.
+--- @return string
+function M.start()
+	local scope = M.current()
+	if scope then
+		return scope
+	end
+	local cwd = M.cwd()
+	return file_workspace() or M.workspace_root(cwd) or cwd
+end
+
+--- Make functions of `module` entry points: each call runs in `M.start()`.
+--- Called from another entry point, they keep its scope.
+--- @param module table
+--- @param names string[]
+function M.entry_points(module, names)
+	for _, name in ipairs(names) do
+		local fn = module[name]
+		module[name] = function(...)
+			return M.with(M.start(), fn, ...)
+		end
+	end
 end
 
 --- Run `fn` in the scope `dir`, then restore the previous one, also when `fn` fails.
