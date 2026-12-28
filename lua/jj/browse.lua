@@ -2,6 +2,7 @@
 local M = {}
 
 local utils = require("jj.utils")
+local context = require("jj.core.context")
 
 --- Build a line anchor for a hosted-file URL.
 --- GitHub uses `#L<start>-L<end>` for ranges; GitLab uses `#L<start>-<end>`.
@@ -68,8 +69,7 @@ function M.browse(opts)
 
 	local abs_path
 	if jj_path then
-		local cwd = vim.uv.cwd()
-		abs_path = cwd and vim.fs.joinpath(cwd, jj_path) or jj_path
+		abs_path = utils.resolve_cwd_path(jj_path)
 	else
 		abs_path = buf_name
 		if not utils.is_file(abs_path) then
@@ -159,12 +159,14 @@ function M.browse(opts)
 		format_item = function(item)
 			return string.format("%s (%s)", item.name, item.url)
 		end,
-	}, function(choice)
+	}, context.bind(function(choice)
 		if choice then
 			browse_with_remote(choice)
 		end
-	end)
+	end))
 end
+
+context.entry_points(M, { "browse" })
 
 function M.register_command()
 	vim.api.nvim_create_user_command("Jbrowse", function(cmdopts)

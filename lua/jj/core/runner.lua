@@ -1,5 +1,8 @@
 --- @class jj.core.runner
+--- Commands run in the directory of the current scope (`jj.core.context`).
 local M = {}
+
+local context = require("jj.core.context")
 
 local function error_notify(msg, error_prefix, silent)
 	local error_message = error_prefix and string.format("%s: %s", error_prefix, msg) or msg
@@ -16,7 +19,7 @@ end
 --- @return string|nil output The command output, or nil if failed
 --- @return boolean success Whether the command succeeded
 function M.execute(argv, error_prefix, input, silent)
-	local result = vim.system(argv, { stdin = input, text = true }):wait()
+	local result = vim.system(argv, { stdin = input, text = true, cwd = context.cwd() }):wait()
 
 	if result.code ~= 0 then
 		local msg = result.stderr ~= "" and result.stderr or result.stdout or ""
@@ -36,8 +39,9 @@ end
 function M.execute_async(argv, on_success, error_prefix, input, silent, on_error)
 	vim.system(
 		argv,
-		{ stdin = input, text = true },
-		vim.schedule_wrap(function(res)
+		{ stdin = input, text = true, cwd = context.cwd() },
+		-- The callbacks run later: keep the scope the command started in.
+		vim.schedule_wrap(context.bind(function(res)
 			if res.code == 0 then
 				if on_success then
 					on_success(res.stdout or "")
@@ -49,7 +53,7 @@ function M.execute_async(argv, on_success, error_prefix, input, silent, on_error
 					on_error(msg)
 				end
 			end
-		end)
+		end))
 	)
 end
 
@@ -62,7 +66,7 @@ end
 --- @return boolean success Whether the command succeeded
 --- @return string stderr The command's stderr (empty on success)
 function M.execute_raw(argv, error_prefix, silent)
-	local result = vim.system(argv, { text = false }):wait()
+	local result = vim.system(argv, { text = false, cwd = context.cwd() }):wait()
 	if result.code ~= 0 then
 		local msg = result.stderr ~= "" and result.stderr or result.stdout or ""
 		error_notify(msg, error_prefix, silent)
@@ -81,8 +85,8 @@ end
 function M.execute_raw_async(argv, on_success, error_prefix, silent, on_error)
 	vim.system(
 		argv,
-		{ text = false },
-		vim.schedule_wrap(function(res)
+		{ text = false, cwd = context.cwd() },
+		vim.schedule_wrap(context.bind(function(res)
 			if res.code == 0 then
 				if on_success then
 					on_success(res.stdout or "")
@@ -94,7 +98,7 @@ function M.execute_raw_async(argv, on_success, error_prefix, silent, on_error)
 					on_error(msg)
 				end
 			end
-		end)
+		end))
 	)
 end
 

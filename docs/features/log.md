@@ -49,6 +49,25 @@ Press `<C-r>` and type a [revset](https://jj-vcs.github.io/jj/latest/revsets/) a
 The new revset only lasts until the next time you open the log from scratch (`:J log`). Actions that refresh the log, such as `n` or `d`, go back to the default revset.
 :::
 
+### Open the log of another repository
+
+From a file of another repository, `:J log` opens the log of that repository. To open a repository without opening one of its files first, such as a vendored dependency, or a dotfiles or notes repository you want to reach from anywhere with a keymap, run `:J` with `-R` and a directory:
+
+```vim
+:J -R ~/notes log
+:J -R ../vendor/lib status
+```
+
+The directory can be absolute or relative to the current directory, and any directory inside the repository works, not only its root. The whole command runs in that repository, the interactive log and status included. `-R` can be anywhere in the command: `:J log -R ~/notes` does the same. See [Commands](../reference/commands#j-in-another-repository).
+
+A path that does not exist, is not a directory or is not inside a jj repository shows an error and leaves an open log as it is. From Lua, see [Lua API](#lua-api).
+
+### The log keeps its repository
+
+Once the log is open, everything started from it runs in the repository it was opened in: actions, prompts, the describe editor, diffs, files opened from it, `jj://` revision buffers and refreshes. This holds even after Neovim's directory changes (`:cd`, `:lcd`, `autochdir`, project plugins). A refresh keeps both the revset and the repository.
+
+A new `:J log` opens the repository of the buffer you type it from: the one of the file, or the one a jj.nvim buffer (log, status, a `jj://` file) was opened in. See [Which repository a command runs in](../reference/commands#which-repository-a-command-runs-in).
+
 ### Close the log after editing
 
 By default the log stays open after you edit a change with `<CR>`. You can make it close instead, which is handy when you use the log as a launcher to jump to a change and keep coding. See [Configuration](#configuration).
@@ -120,6 +139,7 @@ The buffer parses the output to find revision lines, so keep the default graph t
 | `summary` | `boolean` | Show the changed files of each revision (`--summary`) |
 | `reversed` | `boolean` | Oldest revision first (`--reversed`) |
 | `no_graph` | `boolean` | Hide the graph (`--no-graph`) |
+| `cwd` | `string` | Directory inside the repository to open the log of. Absolute or relative to the current directory |
 | `raw_flags` | `string[]` | Exact flags passed to `jj log`. When set, every other option is ignored |
 
 ```lua
@@ -128,6 +148,7 @@ local cmd = require("jj.cmd")
 cmd.log()
 cmd.log({ revisions = "main::@", limit = 20 })
 cmd.log({ raw_flags = { "-r", "bookmarks()", "--summary" } })
+cmd.log({ cwd = "~/notes" })
 
 vim.keymap.set("n", "<leader>jl", cmd.log, { desc = "JJ log" })
 ```

@@ -1,6 +1,7 @@
 local M = {}
 
 local utils = require("jj.utils")
+local context = require("jj.core.context")
 local jj_args = require("jj.core.args")
 local terminal = require("jj.ui.terminal")
 local runner = require("jj.core.runner")
@@ -83,11 +84,11 @@ function M.resolve_with_strategies(opts, prompt)
 			format_item = function(choice)
 				return choice.name
 			end,
-		}, function(choice)
+		}, context.bind(function(choice)
 			if choice then
 				run(choice)
 			end
-		end)
+		end))
 	elseif strategies and #strategies == 1 then
 		run(strategies[1])
 	else

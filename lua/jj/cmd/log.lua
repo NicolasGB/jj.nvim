@@ -2,6 +2,7 @@
 local M = {}
 
 local utils = require("jj.utils")
+local context = require("jj.core.context")
 local runner = require("jj.core.runner")
 local parser = require("jj.core.parser")
 local terminal = require("jj.ui.terminal")
@@ -17,6 +18,7 @@ local log_special_mode_target_ns_id = vim.api.nvim_create_namespace(log_special_
 local special_mode_autocmd_id = nil
 
 --- @class jj.cmd.log_opts
+--- @field cwd? string Directory to run jj in, relative to the current one: shows the log of the repository it is in
 --- @field summary? boolean
 --- @field reversed? boolean
 --- @field no_graph? boolean
@@ -414,6 +416,8 @@ local function is_reversed(cmd)
 	return false
 end
 
+local show_log
+
 --- The options of the last log shown. A refresh shows the log with them again so it keeps its revset.
 --- @type jj.cmd.log_opts
 local last_log_opts = {}
@@ -425,6 +429,27 @@ function M.log(opts)
 		return
 	end
 
+	-- Checked before touching the open log, so a wrong `cwd` leaves it as it is.
+	-- A refresh passes the scope it remembered, already checked.
+	local scope, scope_err
+	if opts and opts.cwd and opts.cwd == last_log_opts.cwd then
+		scope = opts.cwd
+	else
+		scope, scope_err = utils.resolve_scope(opts and opts.cwd)
+	end
+	if not scope then
+		utils.notify(scope_err or "Invalid directory", vim.log.levels.ERROR)
+		return
+	end
+	context.with(scope, function()
+		show_log(opts, scope)
+	end)
+end
+
+--- Show the log in the current scope.
+--- @param opts? jj.cmd.log_opts
+--- @param scope string The directory jj runs in
+show_log = function(opts, scope)
 	-- A log shown again replaces any log kept aside
 	terminal.discard_parked_log()
 
@@ -436,7 +461,9 @@ function M.log(opts)
 		vim.api.nvim_buf_clear_namespace(terminal.state.buf, log_special_mode_target_ns_id, 0, -1)
 	end
 
-	last_log_opts = opts or {}
+	-- Remember the scope too, so a refresh shows the same repository even once the current
+	-- directory changed.
+	last_log_opts = vim.tbl_extend("force", opts or {}, { cwd = scope })
 
 	local cmd = M.build_log_cmd(opts)
 	local buf = terminal.run(cmd, M.log_keymaps())
@@ -735,7 +762,7 @@ function M.handle_log_fetch()
 				end
 				return string.format("%s (%s)", item.name, item.url)
 			end,
-		}, function(choice)
+		}, context.bind(function(choice)
 			if choice then
 				local cmd = { "jj", "git", "fetch" }
 				local target = choice.name
@@ -750,7 +777,7 @@ function M.handle_log_fetch()
 					M.refresh()
 				end, "Error fetching from remote")
 			end
-		end)
+		end))
 	else
 		-- Only one remote, fetch from it directly
 		local cmd = { "jj", "git", "fetch" }
@@ -780,7 +807,7 @@ function M.handle_log_push_from_all()
 			end
 			return item.name
 		end,
-	}, function(choice)
+	}, context.bind(function(choice)
 		if choice then
 			-- Add the bookmark name to the command
 			vim.list_extend(cmd, { "-b", choice.name })
@@ -797,7 +824,7 @@ function M.handle_log_push_from_all()
 		else
 			return
 		end
-	end)
+	end))
 end
 
 --- Handle log pushing bookmark from current line in `jj log` buffer.
@@ -838,7 +865,7 @@ function M.handle_log_push_bookmark()
 				end
 				return item.name
 			end,
-		}, function(choice)
+		}, context.bind(function(choice)
 			if choice then
 				local cmd = { "jj", "git", "push" }
 				if choice.name == "[All]" then
@@ -853,7 +880,7 @@ function M.handle_log_push_bookmark()
 			else
 				return
 			end
-		end)
+		end))
 	else
 		-- If there's only one bookmark simply push it
 		local b = bookmarks[1].name
@@ -878,11 +905,11 @@ end
 
 --- Handle log change revset
 function M.handle_log_change_revset()
-	vim.ui.input({ prompt = "Enter new revset: " }, function(input)
+	vim.ui.input({ prompt = "Enter new revset: " }, context.bind(function(input)
 		if input and input ~= "" then
 			M.log({ revisions = input })
 		end
-	end)
+	end))
 end
 
 --- Handle opening a PR/MR from `jj log` buffer for the revision under cursor
@@ -900,11 +927,11 @@ function M.handle_log_open_pr(list_bookmarks)
 		-- Prompt to select a bookmark
 		vim.ui.select(bookmarks, {
 			prompt = "Select bookmark to open PR for: ",
-		}, function(choice)
+		}, context.bind(function(choice)
 			if choice then
 				utils.open_pr_for_bookmark(choice)
 			end
-		end)
+		end))
 		-- Return early
 		return
 	end
@@ -931,11 +958,11 @@ function M.handle_log_open_pr(list_bookmarks)
 				end
 				return item.name
 			end,
-		}, function(choice)
+		}, context.bind(function(choice)
 			if choice then
 				utils.open_pr_for_bookmark(choice.name)
 			end
-		end)
+		end))
 	else
 		-- Open the PR using the utility function
 		utils.open_pr_for_bookmark(bookmarks[1].name)
@@ -977,7 +1004,7 @@ function M.handle_log_bookmark_del()
 			end
 			return item.name
 		end,
-	}, function(choice)
+	}, context.bind(function(choice)
 		if choice then
 			if choice.name == "[All]" then
 				local all_names = vim.iter(curr_bookmarks)
@@ -993,7 +1020,7 @@ function M.handle_log_bookmark_del()
 				delete_bookmarks({ choice.name })
 			end
 		end
-	end)
+	end))
 end
 
 -- Create or move bookmark at revision under cursor in `jj log` buffer
@@ -1009,12 +1036,12 @@ function M.handle_log_bookmark()
 	-- Prompt to select or create a bookmark
 	vim.ui.select(bookmarks, {
 		prompt = "Select a bookmark to move or create a new: ",
-	}, function(choice)
+	}, context.bind(function(choice)
 		if choice then
 			if choice == "[Create new]" then
 				local prefix = require("jj.cmd").config.bookmark.prefix or ""
 				-- Prompt for new bookmark name
-				vim.ui.input({ prompt = "Enter new bookmark name: ", default = prefix }, function(input)
+				vim.ui.input({ prompt = "Enter new bookmark name: ", default = prefix }, context.bind(function(input)
 					if input and input ~= "" then
 						local cmd = { "jj", "bookmark", "create", input, "-r", revset }
 						runner.execute_async(cmd, function()
@@ -1025,7 +1052,7 @@ function M.handle_log_bookmark()
 							M.refresh()
 						end, "Error creating bookmark")
 					end
-				end)
+				end))
 			else
 				-- Move existing bookmark to the revision
 				local cmd = { "jj", "bookmark", "move", choice, "--to", revset, "-B" }
@@ -1035,7 +1062,7 @@ function M.handle_log_bookmark()
 				end, "Error moving bookmark")
 			end
 		end
-	end)
+	end))
 end
 
 --- Rebase bookmark(s)
@@ -1158,7 +1185,7 @@ function M.handle_log_split()
 			else
 				utils.notify(string.format("Cancelled splitting `%s`", revset), vim.log.levels.WARN)
 			end
-			vim.schedule(back)
+			vim.schedule(context.bind(back))
 		end,
 	})
 end
@@ -1181,7 +1208,7 @@ function M.handle_log_resolve()
 		if exit_code == 0 then
 			utils.notify(string.format("Successfully resolved `%s`", revset), vim.log.levels.INFO)
 		end
-		vim.schedule(back)
+		vim.schedule(context.bind(back))
 	end
 
 	require("jj.cmd.resolve").resolve_with_strategies(

@@ -25,6 +25,30 @@ own jj aliases, the plugin runs `jj <args>` and shows its output in a [terminal 
   `annotate_line`, `commit`, `tag`, `fetch_pr` and `resolve`. The completion does not limit what you can type.
 - jj must be installed. Otherwise the command reports "jj command not found".
 
+### Which repository a command runs in
+
+Every command, and every Lua function you map, runs at the root of the repository or jj workspace of the buffer you start it from:
+
+- a file: the one it is in, even when Neovim was started in another one.
+- a jj.nvim buffer (log, status, a `jj://` file): the one it was opened in.
+- anything else (an empty buffer, a file outside any repository, a file explorer): the one of Neovim's directory.
+
+This is decided once, when the command starts: its prompts and views stay in that repository. Relative paths in the arguments of a command are relative to that root.
+
+### `:J` in another repository
+
+`-R <dir>` (also `--repository <dir>`, `-R<dir>` and `--repository=<dir>`) runs the whole command in that repository, the interactive log and status and their actions included. Neovim's directory does not change.
+
+```vim
+:J -R ~/notes log
+:J --repository=../vendor/lib status
+```
+
+- `<dir>` can be any directory inside the repository, not only its root.
+- A relative `<dir>` starts from Neovim's directory, even when the current file is in another repository. In a jj.nvim buffer, such as the log, it starts from the root of that buffer's repository.
+- The flag can be anywhere in the command: `:J log -R ~/notes` works too. Everything after a `--` is left as it is.
+- If `<dir>` does not exist, is not a directory or is not in a jj repository, an error is shown and the command does not run.
+
 ### `:J` with no arguments
 
 `:J` runs your jj default command, the value of the `ui.default-command` setting, which can be a string or a list of
@@ -378,7 +402,7 @@ These commands read a file as it was in a revision. The argument has the form `<
 
 - `<rev>` is a revset that resolves to one revision (`@`, `main`, `@--`, `trunk()`). It cannot contain `:`, so revsets with `::`
   are not supported.
-- `<path>` is `%` (the current file), a path relative to the working directory, or an absolute path.
+- `<path>` is `%` (the current file), an absolute path, or a path relative to the directory the command [runs in](#which-repository-a-command-runs-in).
 - Without an argument, the target is `@:%`. `<rev>` alone, or `<rev>:`, means that revision of the current file. An argument that starts
   with `:` is not understood and also falls back to `@:%`.
 - Tab completion after `<rev>:` lists the files of the revision.

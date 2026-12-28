@@ -1,4 +1,5 @@
 local utils = require("jj.utils")
+local context = require("jj.core.context")
 local buffer = require("jj.core.buffer")
 
 local diff = require("jj.diff")
@@ -29,6 +30,7 @@ local function open_revision(rev, path, enc)
 	end
 
 	local buf = vim.api.nvim_create_buf(false, true)
+	context.stamp(buf)
 
 	local buf_name = string.format("jj://%s/%s", change_id, rel_path)
 	file.set_buf_encoding(buf, used_enc)
@@ -50,9 +52,9 @@ local function open_revision(rev, path, enc)
 
 	vim.api.nvim_create_autocmd("BufWriteCmd", {
 		buffer = buf,
-		callback = function()
+		callback = context.bind(function()
 			file.write_revision_file(buf, change_id, rel_path, vim.v.cmdbang == 1)
-		end,
+		end),
 	})
 
 	vim.bo[buf].modified = false
@@ -73,7 +75,8 @@ diff.register_backend("native", {
 		end
 
 		-- Resolve relative API paths before routing can change the window-local cwd.
-		local explicit_path = opts.path and vim.fn.fnamemodify(opts.path, ":p")
+		-- Relative API paths are the ones jj prints, relative to the scope.
+		local explicit_path = opts.path and utils.resolve_cwd_path(opts.path)
 		if explicit_path then
 			require("jj.core.window").enter(explicit_path, opts.origin_win)
 			if vim.fn.expand("%:p") ~= explicit_path then

@@ -1,4 +1,5 @@
 local utils = require("jj.utils")
+local context = require("jj.core.context")
 local runner = require("jj.core.runner")
 
 --- @class jj.picker.snacks
@@ -88,21 +89,29 @@ function M.status(opts, files)
 	local snacks = require("snacks")
 	local snacks_opts = get_snacks_opts(opts)
 
+	-- `<CR>` is handled by Snacks, not by us: without a `cwd` on the item, it would look for
+	-- the relative `file` in Neovim's directory. The `cwd` of the picker is not used for that.
+	local scope = context.cwd()
+	for _, item in ipairs(files) do
+		item.cwd = scope
+	end
+
 	local merged_opts = vim.tbl_deep_extend("force", snacks_opts, {
 		source = "jj",
+		cwd = scope,
 		items = files,
 		title = "JJ Status",
 		format = "git_status",
 		actions = {
-			open_and_diff = function(picker, item)
+			open_and_diff = context.bind(function(picker, item)
 				picker:close()
 				if item and item.file then
-					vim.schedule(function()
-						vim.cmd("edit " .. vim.fn.fnameescape(item.file))
+					vim.schedule(context.bind(function()
+						vim.cmd("edit " .. vim.fn.fnameescape(utils.resolve_cwd_path(item.file)))
 						vim.cmd("Jdiff")
-					end)
+					end))
 				end
-			end,
+			end),
 		},
 		win = {
 			input = {
@@ -153,10 +162,11 @@ function M.file_log_history(opts, log_lines)
 
 	local merged_opts = vim.tbl_deep_extend("force", snacks_opts, {
 		source = "jj",
+		cwd = context.cwd(),
 		items = log_lines,
 		title = "JJ Log",
 		format = format_jj_log,
-		confirm = function(picker, item)
+		confirm = context.bind(function(picker, item)
 			picker:close()
 
 			if not item or not item.rev then
@@ -172,7 +182,7 @@ function M.file_log_history(opts, log_lines)
 				utils.reload_changed_file_buffers()
 				utils.notify(string.format("Editing revision `%s`", item.rev), vim.log.levels.INFO)
 			end
-		end,
+		end),
 		preview = function(ctx)
 			if ctx.item and ctx.item.preview_cmd then
 				snacks.picker.preview.cmd(ctx.item.preview_cmd, ctx, { ft = "git" })
@@ -206,11 +216,12 @@ function M.conflict(opts, conflicts)
 
 	local merged_opts = vim.tbl_deep_extend("force", snacks_opts, {
 		source = "jj",
+		cwd = context.cwd(),
 		items = conflicts,
 		title = "JJ Conflicts",
 		format = format_conflict_item,
 		actions = {
-			edit_revision = function(snacks_picker, item)
+			edit_revision = context.bind(function(snacks_picker, item)
 				snacks_picker:close()
 
 				if not item or not item.rev then
@@ -226,7 +237,7 @@ function M.conflict(opts, conflicts)
 					utils.reload_changed_file_buffers()
 					utils.notify(string.format("Editing conflicted revision `%s`", item.rev), vim.log.levels.INFO)
 				end
-			end,
+			end),
 		},
 		win = {
 			input = {
@@ -235,10 +246,10 @@ function M.conflict(opts, conflicts)
 				},
 			},
 		},
-		confirm = function(snacks_picker, item)
+		confirm = context.bind(function(snacks_picker, item)
 			snacks_picker:close()
 			picker.resolve_conflict(item, exit_func(item and item.rev or ""))
-		end,
+		end),
 		preview = function(ctx)
 			if ctx.item and ctx.item.preview_cmd then
 				snacks.picker.preview.cmd(ctx.item.preview_cmd, ctx, { ft = "git" })
@@ -285,6 +296,7 @@ function M.conflict_sections(opts, sections)
 
 	local merged_opts = vim.tbl_deep_extend("force", snacks_opts, {
 		source = "jj",
+		cwd = context.cwd(),
 		items = sections,
 		title = "JJ Conflicts",
 		format = format_conflict_section_item,

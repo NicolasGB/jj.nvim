@@ -82,7 +82,7 @@ file.open_target({ rev = "@--", path = "%", split = "vertical" })
 | Option | Applies to | Default | Description |
 | --- | --- | --- | --- |
 | `rev` | both | `"@"` | Revision to read the file from. |
-| `path` | both | `"%"` | `%`, an absolute path, or a path relative to the working directory. |
+| `path` | both | `"%"` | `%`, an absolute path, or a path relative to the directory the command [runs in](../reference/commands#which-repository-a-command-runs-in). |
 | `split` | `open_target` only | `"current"` | `"current"`, `"horizontal"`, `"vertical"` or `"tab"`. |
 
 `read_target` runs asynchronously.

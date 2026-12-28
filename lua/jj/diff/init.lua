@@ -3,6 +3,17 @@ local M = {}
 
 local utils = require("jj.utils")
 
+--- The scope (`jj.core.context`) for backends that find the repository on their own, from
+--- Neovim's directory: nil when the scope is that directory, so their commands stay unchanged.
+--- @return string|nil
+function M.foreign_scope()
+	local scope = require("jj.core.context").cwd()
+	if vim.fs.normalize(vim.fn.getcwd()) == scope then
+		return nil
+	end
+	return scope
+end
+
 ---@alias jj.diff.backend "native"|"diffview"|"codediff"|string
 
 ---@class jj.diff.current_opts
@@ -131,6 +142,9 @@ function M.open(kind, opts)
 		utils.notify("[Diff] unknown diff kind: " .. tostring(kind), vim.log.levels.ERROR)
 	end
 end
+
+-- Every function below goes through `open`
+require("jj.core.context").entry_points(M, { "open" })
 
 --- Diff current buffer against a revision
 ---@param opts? jj.diff.current_opts

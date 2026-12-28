@@ -1,4 +1,5 @@
 local utils = require("jj.utils")
+local context = require("jj.core.context")
 local runner = require("jj.core.runner")
 local parser = require("jj.core.parser")
 local jj_args = require("jj.core.args")
@@ -141,11 +142,11 @@ function M.status()
 			format_item = function(item)
 				return string.format("%s %s", item.status or "", item.text or item.file or "")
 			end,
-		}, function(item)
+		}, context.bind(function(item)
 			if item and item.file then
-				vim.cmd("edit " .. vim.fn.fnameescape(item.file))
+				vim.cmd("edit " .. vim.fn.fnameescape(utils.resolve_cwd_path(item.file)))
 			end
-		end)
+		end))
 	end
 end
 
@@ -230,7 +231,7 @@ function M.file_history()
 			format_item = function(item)
 				return item.text or string.format("%s %s %s", item.rev or "", item.author or "", item.description or "")
 			end,
-		}, function(item)
+		}, context.bind(function(item)
 			if not item or not item.rev then
 				return
 			end
@@ -244,7 +245,7 @@ function M.file_history()
 				utils.reload_changed_file_buffers()
 				utils.notify(string.format("Editing revision `%s`", item.rev), vim.log.levels.INFO)
 			end
-		end)
+		end))
 	end
 end
 
@@ -314,13 +315,13 @@ function M.conflict()
 			format_item = function(item)
 				return string.format("%s  %s  %s", item.rev or "", item.author or "", item.description or "")
 			end,
-		}, function(item)
+		}, context.bind(function(item)
 			resolve_conflict(item, function(exit_code)
 				if exit_code == 0 and item and item.rev then
 					utils.notify(string.format("Successfully resolved `%s`", item.rev), vim.log.levels.INFO)
 				end
 			end)
-		end)
+		end))
 	end
 end
 
@@ -385,14 +386,16 @@ function M.conflict_sections()
 			format_item = function(item)
 				return item.text
 			end,
-		}, function(item)
+		}, context.bind(function(item)
 			if not item then
 				return
 			end
-			vim.cmd("edit " .. vim.fn.fnameescape(item.file))
+			vim.cmd("edit " .. vim.fn.fnameescape(utils.resolve_cwd_path(item.file)))
 			pcall(vim.api.nvim_win_set_cursor, 0, item.pos)
-		end)
+		end))
 	end
 end
+
+context.entry_points(M, { "status", "file_history", "conflict", "conflict_sections" })
 
 return M

@@ -1,6 +1,7 @@
 local M = {}
 
 local utils = require("jj.utils")
+local context = require("jj.core.context")
 local runner = require("jj.core.runner")
 local buffer = require("jj.core.buffer")
 local parser = require("jj.core.parser")
@@ -421,5 +422,7 @@ function M.line()
 		end,
 	})
 end
+
+context.entry_points(M, { "file", "line" })
 
 return M

@@ -15,7 +15,16 @@ COMMANDS                                        *jj-commands*
 :J                      With no arguments, runs :J log
 
                                                 *:J*
-:J {args}               Runs one of the jj-nvim subcommands
+:J {args}               Runs one of the jj-nvim subcommands, in the repository
+                        of the current file, else of Neovim's directory. Runs at
+                        its root: relative paths in {args} start there.
+
+                                                *:J_-R*
+:J -R {dir} {args}      Run the whole command in the jj repository containing
+                        {dir}, without changing Neovim's directory. Also
+                        --repository {dir}, -R{dir} and --repository={dir}.
+                        Can be anywhere in the command, before a `--`.
+                        See |jj-log-cwd|.
 
                                                 *:J_describe*
 :J desc[ribe]           Set change descriptions with a Git-style commit message editor
@@ -116,6 +125,24 @@ COMMANDS                                        *jj-commands*
 
                                                 *:Jhdiff*
 :Jhdiff [revision]      Horizontal split diff
+
+LOG REPOSITORY                                 *jj-log-cwd*
+
+The log and status of another repository can be opened from Lua: >lua
+    require("jj.cmd").log({ cwd = "~/notes" })
+    require("jj.cmd").status({ cwd = "../vendor/lib" })
+<
+{cwd} is a directory inside the repository, absolute or relative to the current
+directory (spaces allowed). An invalid path (missing, not a directory, not in a
+jj repository) shows an error and leaves an open log as it is. |:J_-R| does the
+same from the command line.
+
+Once open, the log keeps its repository: actions, prompts, the describe editor,
+diffs, opened files, jj:// buffers and refreshes run there, even after Neovim's
+directory changes. A refresh keeps the revset and the repository. A new :J log
+from a normal buffer uses Neovim's current directory; from a jj.nvim buffer it
+uses that buffer's repository. Diffview and CodeDiff open on that repository
+(CodeDiff needs a version with --repo).
 
 MAPS                                           *jj-maps*
 

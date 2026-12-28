@@ -1,4 +1,5 @@
 local runner = require("jj.core.runner")
+local context = require("jj.core.context")
 
 --- @class jj.utils
 local M = {
@@ -83,6 +84,27 @@ function M.get_jj_root()
 	return nil
 end
 
+--- The scope a command asked for with a `cwd` option (`jj.core.context`).
+--- Without one, the scope an action starts in (`context.start`). A `cwd` is resolved against
+--- the current scope and can be any directory of a jj repository: the scope is its root.
+--- @param cwd? string
+--- @return string|nil scope
+--- @return string|nil err Why `cwd` cannot be used
+function M.resolve_scope(cwd)
+	if cwd == nil then
+		return context.start(), nil
+	end
+	local dir, err = context.resolve(cwd)
+	if not dir then
+		return nil, err
+	end
+	local root = context.workspace_root(dir)
+	if not root then
+		return nil, "Not in a jj repository: " .. dir
+	end
+	return root, nil
+end
+
 --- Check for Unix absolute paths, Windows drive paths, or Windows UNC paths.
 --- @param path string
 --- @return boolean
@@ -90,7 +112,7 @@ function M.is_absolute_path(path)
 	return path:sub(1, 1) == "/" or path:match("^%a:[/\\]") ~= nil or path:sub(1, 2) == "\\\\"
 end
 
---- Resolve a jj display path relative to the current working directory.
+--- Resolve a jj display path relative to the directory jj ran in, the scope (`jj.core.context`).
 --- jj status and diff summaries display cwd-relative paths, not workspace-relative
 --- paths. Capture the absolute path before closing views or changing windows.
 --- @param path string
@@ -99,7 +121,7 @@ function M.resolve_cwd_path(path)
 	if M.is_absolute_path(path) then
 		return vim.fs.normalize(path)
 	end
-	return vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
+	return vim.fs.normalize(vim.fs.joinpath(context.cwd(), path))
 end
 
 --- Get a list of files modified in the current jj repository.
@@ -180,11 +202,12 @@ function M.parse_jj_uri(name)
 	return name:match("^jj://([^/]+)/(.+)$")
 end
 
---- Normalize a user-provided file path to a cwd-relative path for jj commands.
+--- Normalize a user-provided file path to a path relative to the scope (`jj.core.context`),
+--- the directory jj commands run in.
 ---
 --- Rules:
 --- - `%` resolves to the current buffer absolute file path.
---- - Absolute paths are converted to cwd-relative paths.
+--- - Absolute paths are converted to scope-relative paths.
 --- - Relative paths are kept relative (already cwd-relative).
 ---
 --- @param path string|nil Path provided by the user (`%`, absolute, or relative)
@@ -211,14 +234,17 @@ function M.normalize_relative_path(path)
 
 	local is_absolute = vim.startswith(path, "/") or path:match("^%a:/") ~= nil
 	if is_absolute then
-		local cwd = vim.uv.cwd()
-		if not cwd or cwd == "" then
-			return nil, "Could not determine current working directory"
-		end
-		cwd = vim.fs.normalize(cwd)
+		local cwd = context.cwd()
 		local rel = M.relpath(cwd, path)
 		if not rel then
-			return nil, "Path is outside current working directory"
+			-- The same directory spelled through a symlink (`/tmp` and `/private/tmp` on macOS)
+			local real_cwd, real_dir = vim.uv.fs_realpath(cwd), vim.uv.fs_realpath(vim.fs.dirname(path))
+			if real_cwd and real_dir then
+				rel = M.relpath(real_cwd, vim.fs.joinpath(real_dir, vim.fs.basename(path)))
+			end
+		end
+		if not rel then
+			return nil, "Path is outside the directory jj runs in: " .. cwd
 		end
 		path = rel
 	end
@@ -639,11 +665,11 @@ function M.open_pr_for_bookmark(bookmark)
 		format_item = function(item)
 			return item.name .. " (" .. item.url .. ")"
 		end,
-	}, function(choice)
+	}, context.bind(function(choice)
 		if choice then
 			open_pr_with_url(choice.url)
 		end
-	end)
+	end))
 end
 
 --- Resolve a revset to a single ID that `jj` accepts wherever a revision is
@@ -1273,11 +1299,11 @@ function M.with_confirmation(confirm, action, fn)
 
 	vim.ui.select({ "Yes", "No" }, {
 		prompt = ("Do you really want to %s?"):format(action),
-	}, function(choice)
+	}, context.bind(function(choice)
 		if choice == "Yes" then
 			fn()
 		end
-	end)
+	end))
 end
 
 return M

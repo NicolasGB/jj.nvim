@@ -1736,6 +1736,30 @@ do
 		end
 	end
 
+	-- Diffview and CodeDiff find the repository from Neovim's directory: point them at the
+	-- scope when jj runs elsewhere, and leave their commands alone otherwise.
+	for _, case in ipairs({
+		{
+			backend = "diffview",
+			diff = "DiffviewOpen -C/other\\ repo base..target",
+			history = "DiffviewFileHistory -C/other\\ repo --range=base..target",
+		},
+		{
+			backend = "codediff",
+			diff = "CodeDiff --repo /other\\ repo base target",
+			history = "CodeDiff --repo /other\\ repo history base..target",
+		},
+	}) do
+		run_test(case.backend .. ": opens the repository of the scope", function()
+			local context = require("jj.core.context")
+			with_backend(case.backend, function(commands)
+				context.with("/other repo", diff.diff_revisions, { left = "base", right = "target" })
+				context.with("/other repo", diff.diff_history_revisions, { left = "base", right = "target" })
+				assert_table_equals({ case.diff, case.history }, commands)
+			end)
+		end)
+	end
+
 	-- Show a log of three revisions and select all of its lines.
 	local function with_selected_log(log_opts, reversed, callback)
 		local log = require("jj.cmd.log")
@@ -1964,6 +1988,8 @@ window_test("status opens cwd-relative path despite destination local cwd", func
 			win_options = { winfixbuf = true },
 		})
 		vim.cmd("lcd " .. vim.fn.fnameescape(root))
+		-- jj status ran in root: its buffer belongs to that scope
+		require("jj.core.context").stamp(0, root)
 		vim.api.nvim_buf_set_lines(0, 0, -1, false, { "M file.txt" })
 		require("jj.cmd.status").handle_status_enter()
 		assert_equals(origin, vim.api.nvim_get_current_win())
@@ -2005,6 +2031,8 @@ for _, action in ipairs({ "open", "diff" }) do
 					win_options = { winfixbuf = true },
 				})
 				vim.cmd("lcd " .. vim.fn.fnameescape(root .. "/nvim"))
+				-- jj status ran in nvim/: its buffer belongs to that scope
+				require("jj.core.context").stamp(0, root .. "/nvim")
 				vim.api.nvim_buf_set_lines(0, 0, -1, false, { "A " .. path })
 				if action == "open" then
 					require("jj.cmd.status").handle_status_enter()
@@ -2566,6 +2594,587 @@ run_test("diff native: show and diff views call on_close back", function()
 	end)
 	terminal.run_floating = saved_floating
 	package.loaded.jj = saved_jj
+	if not ok then
+		error(err)
+	end
+end)
+
+print("\n=== Running context tests ===\n")
+
+run_test("context: resolve makes directories absolute and rejects the rest", function()
+	local context = require("jj.core.context")
+	local dir = vim.fn.tempname()
+	vim.fn.mkdir(dir .. "/with space", "p")
+	local abs = vim.fs.normalize(dir)
+	assert_equals(abs .. "/with space", context.resolve("with space", dir))
+	assert_equals(abs, context.resolve(dir .. "/with space/.."))
+	local missing, err = context.resolve("missing", dir)
+	assert_is_nil(missing)
+	assert_equals(true, err:find("does not exist", 1, true) ~= nil)
+	vim.fn.writefile({}, dir .. "/file")
+	local file, file_err = context.resolve("file", dir)
+	assert_is_nil(file)
+	assert_equals(true, file_err:find("Not a directory", 1, true) ~= nil)
+end)
+
+run_test("context: with sets the scope while its function runs, even when it fails", function()
+	local context = require("jj.core.context")
+	local outside = context.cwd()
+	local inner, sum = context.with("/scope", function(a, b)
+		return context.cwd(), a + b
+	end, 1, 2)
+	assert_equals("/scope", inner)
+	assert_equals(3, sum)
+	assert_equals(outside, context.cwd())
+	local ok = pcall(context.with, "/scope", function()
+		error("boom")
+	end)
+	assert_equals(false, ok)
+	assert_equals(outside, context.cwd())
+end)
+
+run_test("context: bind keeps the scope of when it was called", function()
+	local context = require("jj.core.context")
+	local later = context.with("/scope", function()
+		return context.bind(function()
+			return context.cwd()
+		end)
+	end)
+	assert_equals("/scope", later())
+	-- Without a scope, it keeps Neovim's directory of when it was called
+	local unscoped = context.bind(function()
+		return context.cwd()
+	end)
+	local saved = vim.uv.cwd()
+	local other = vim.fn.tempname()
+	vim.fn.mkdir(other, "p")
+	vim.cmd.cd(other)
+	local got = unscoped()
+	vim.cmd.cd(saved)
+	assert_equals(vim.fs.normalize(saved), got)
+end)
+
+run_test("context: buffers keep the scope they were stamped with", function()
+	local context = require("jj.core.context")
+	local buf = vim.api.nvim_create_buf(false, true)
+	context.with("/scope", context.stamp, buf)
+	assert_equals("/scope", context.of_buffer(buf))
+	vim.api.nvim_buf_call(buf, function()
+		assert_equals("/scope", context.cwd())
+		-- An explicit scope wins over the buffer's
+		assert_equals("/other", context.with("/other", context.cwd))
+	end)
+	vim.api.nvim_buf_delete(buf, { force = true })
+	assert_is_nil(context.of_buffer(buf))
+end)
+
+run_test("context: the runner starts commands in the scope, and its callbacks keep it", function()
+	local context = require("jj.core.context")
+	local runner = require("jj.core.runner")
+	local dir = context.resolve(vim.fn.tempname() .. "/..") --[[@as string]]
+	local real = vim.uv.fs_realpath(dir)
+	local out = context.with(dir, runner.execute, { "pwd", "-P" })
+	assert_equals(real, vim.trim(out))
+	local raw = context.with(dir, runner.execute_raw, { "pwd", "-P" })
+	assert_equals(real, vim.trim(raw))
+	local seen
+	context.with(dir, runner.execute_async, { "pwd" }, function()
+		seen = context.cwd()
+	end)
+	vim.wait(2000, function()
+		return seen ~= nil
+	end)
+	assert_equals(dir, seen)
+end)
+
+run_test("context: keymaps of a plugin buffer run in its scope", function()
+	local context = require("jj.core.context")
+	local buffer = require("jj.core.buffer")
+	local buf = vim.api.nvim_create_buf(false, true)
+	context.stamp(buf, "/scope")
+	local seen
+	buffer.set_keymaps(buf, {
+		{
+			lhs = "<F9>",
+			rhs = function()
+				-- Leave the buffer first: the handler keeps the scope it was pressed in
+				vim.cmd("enew")
+				seen = context.cwd()
+			end,
+		},
+	})
+	vim.api.nvim_set_current_buf(buf)
+	vim.fn.maparg("<F9>", "n", false, true).callback()
+	assert_equals("/scope", seen)
+	vim.api.nvim_buf_delete(buf, { force = true })
+end)
+
+run_test("context: prompt answers run in the scope the prompt was opened in", function()
+	local context = require("jj.core.context")
+	local saved_select = vim.ui.select
+	local pending
+	vim.ui.select = function(_, _, on_choice)
+		pending = on_choice
+	end
+	local seen
+	local ok, err = pcall(function()
+		context.with("/scope", utils.with_confirmation, true, "do it", function()
+			seen = context.cwd()
+		end)
+		-- The answer comes once the scope that opened the prompt is gone
+		pending("Yes")
+	end)
+	vim.ui.select = saved_select
+	if not ok then
+		error(err)
+	end
+	assert_equals("/scope", seen)
+end)
+
+run_test("context: the snacks status picker opens files of the scope", function()
+	local context = require("jj.core.context")
+	local runner = require("jj.core.runner")
+	local picker = require("jj.picker")
+	local saved_execute, saved_config, saved_snacks = runner.execute, picker.config, package.loaded["snacks"]
+	local items
+	runner.execute = function()
+		return "M sub/a.txt\n", true
+	end
+	picker.config = { snacks = {} }
+	package.loaded["snacks"] = {
+		picker = {
+			pick = function(opts)
+				items = opts.items
+			end,
+		},
+	}
+	local ok, err = pcall(context.with, "/scope", picker.status)
+	runner.execute, picker.config, package.loaded["snacks"] = saved_execute, saved_config, saved_snacks
+	assert(ok, err)
+	assert_equals("sub/a.txt", items[1].file)
+	assert_equals("/scope", items[1].cwd)
+end)
+
+run_test("context: paths jj prints resolve against the scope", function()
+	local context = require("jj.core.context")
+	local dir = vim.fs.normalize(vim.fn.tempname())
+	vim.fn.mkdir(dir .. "/sub", "p")
+	assert_equals(dir .. "/sub/a.txt", context.with(dir, utils.resolve_cwd_path, "sub/a.txt"))
+	assert_equals(dir .. "/a.txt", context.with(dir .. "/sub", utils.resolve_cwd_path, "../a.txt"))
+	assert_equals("sub/a.txt", context.with(dir, utils.normalize_relative_path, dir .. "/sub/a.txt"))
+	-- The scope spelled through a symlink still matches
+	local real = vim.uv.fs_realpath(dir)
+	assert_equals("sub/a.txt", context.with(dir, utils.normalize_relative_path, real .. "/sub/a.txt"))
+	local outside, err = context.with(dir .. "/sub", utils.normalize_relative_path, dir .. "/a.txt")
+	assert_is_nil(outside)
+	assert_equals(true, err:find("outside", 1, true) ~= nil)
+end)
+
+--- Run `fn` with Neovim in `repo-a`, next to `repo-b`, both holding `sub/x.txt`. Only their
+--- `.jj` directories exist, unless `real` creates them with jj.
+local function with_two_repos(real, fn)
+	local saved = vim.uv.cwd() --[[@as string]]
+	local dir = vim.fn.tempname()
+	for _, name in ipairs({ "repo-a", "repo-b" }) do
+		vim.fn.mkdir(dir .. "/" .. name .. "/sub", "p")
+		vim.fn.writefile({ name }, dir .. "/" .. name .. "/sub/x.txt")
+	end
+	-- Neovim reports its directory as a real path (/private/var on macOS)
+	dir = vim.fs.normalize(vim.uv.fs_realpath(dir) --[[@as string]])
+	for _, name in ipairs({ "repo-a", "repo-b" }) do
+		local repo = dir .. "/" .. name
+		if real then
+			vim.system({ "jj", "git", "init", repo }):wait()
+			vim.system({ "jj", "commit", "-m", "commit of " .. name }, { cwd = repo }):wait()
+		else
+			vim.fn.mkdir(repo .. "/.jj")
+		end
+	end
+	vim.cmd.cd(dir .. "/repo-a")
+	local ok, err = pcall(fn, dir)
+	vim.cmd("silent! only!")
+	vim.cmd("enew!")
+	vim.cmd.cd(saved)
+	vim.fn.delete(dir, "rf")
+	if not ok then
+		error(err)
+	end
+end
+
+run_test("context: an action starts in the repository of the current file", function()
+	local context = require("jj.core.context")
+	with_two_repos(false, function(dir)
+		local a, b = dir .. "/repo-a", dir .. "/repo-b"
+		vim.cmd.edit(b .. "/sub/x.txt")
+		assert_equals(b, context.start())
+		-- Only when it starts: the scope itself does not follow the file
+		assert_equals(a, context.cwd())
+		-- A file not written yet, also in a directory to create
+		vim.cmd.edit(b .. "/sub/new/file.txt")
+		assert_equals(b, context.start())
+		vim.cmd.edit(b .. "/sub/$id.txt")
+		assert_equals(b, context.start())
+		-- The nearest workspace, even inside Neovim's. A `.jj` file is not one.
+		vim.fn.mkdir(a .. "/vendor/lib/.jj", "p")
+		vim.fn.writefile({}, a .. "/vendor/.jj")
+		vim.cmd.edit(a .. "/vendor/lib/y.txt")
+		assert_equals(a .. "/vendor/lib", context.start())
+		vim.cmd.edit(a .. "/vendor/y.txt")
+		assert_equals(a, context.start())
+		-- Neovim outside of any repository
+		vim.cmd.cd(dir)
+		vim.cmd.edit(b .. "/sub/x.txt")
+		assert_equals(b, context.start())
+	end)
+end)
+
+run_test("context: an action starts at the root of the workspace, also from a subdirectory", function()
+	local context = require("jj.core.context")
+	with_two_repos(false, function(dir)
+		local a = dir .. "/repo-a"
+		vim.cmd.cd(a .. "/sub")
+		vim.cmd.edit(a .. "/sub/x.txt")
+		assert_equals(a, context.start())
+		-- Without a file, the workspace of Neovim's directory
+		vim.cmd("enew")
+		assert_equals(a, context.start())
+		-- An explicit directory too
+		assert_equals(a, utils.resolve_scope(a .. "/sub"))
+		-- Through a symlink, the root jj prints: the real one
+		vim.uv.fs_symlink(a, dir .. "/link")
+		vim.cmd.cd(dir .. "/repo-b")
+		vim.cmd.edit(dir .. "/link/sub/x.txt")
+		assert_equals(a, context.start())
+		-- Files opened through it are still found from there
+		assert_equals("sub/x.txt", context.with(a, utils.normalize_relative_path, "%"))
+	end)
+end)
+
+run_test("context: an action starts in Neovim's directory without a file in a workspace", function()
+	local context = require("jj.core.context")
+	with_two_repos(false, function(dir)
+		local a, b = dir .. "/repo-a", dir .. "/repo-b"
+		vim.fn.writefile({}, dir .. "/plain.txt")
+		vim.cmd.edit(dir .. "/plain.txt")
+		assert_equals(a, context.start())
+		vim.cmd("enew")
+		assert_equals(a, context.start())
+		for _, name in ipairs({ "jj://abc/sub/x.txt", "oil://" .. b .. "/sub/", b .. "/sub" }) do
+			local buf = vim.api.nvim_create_buf(true, false)
+			vim.api.nvim_buf_set_name(buf, name)
+			vim.api.nvim_set_current_buf(buf)
+			assert_equals(a, context.start(), name)
+			vim.api.nvim_buf_delete(buf, { force = true })
+		end
+		vim.cmd.edit(b .. "/sub/x.txt")
+		vim.bo.buftype = "nofile"
+		assert_equals(a, context.start())
+	end)
+end)
+
+run_test("context: the active scope and the stamp of the buffer win over its file", function()
+	local context = require("jj.core.context")
+	with_two_repos(false, function(dir)
+		vim.cmd.edit(dir .. "/repo-b/sub/x.txt")
+		assert_equals("/scope", context.with("/scope", context.start))
+		context.stamp(0, "/stamp")
+		assert_equals("/stamp", context.start())
+		assert_equals("/scope", context.with("/scope", context.start))
+	end)
+end)
+
+run_test("context: entry points look at the file once, when the action starts", function()
+	local context = require("jj.core.context")
+	with_two_repos(false, function(dir)
+		local a, b = dir .. "/repo-a", dir .. "/repo-b"
+		local seen, later = {}, nil
+		local module = {}
+		function module.inner()
+			table.insert(seen, context.cwd())
+		end
+		function module.outer(arg)
+			vim.cmd.edit(a .. "/sub/x.txt")
+			module.inner()
+			later = context.bind(module.inner)
+			return arg, nil, "last"
+		end
+		context.entry_points(module, { "inner", "outer" })
+		vim.cmd.edit(b .. "/sub/x.txt")
+		assert_table_equals({ "first", nil, "last" }, { module.outer("first") })
+		-- A callback that runs later, from a file of the other repository
+		later()
+		assert_table_equals({ b, b }, seen)
+		module.inner()
+		assert_equals(a, seen[3])
+		-- And the other way around: started in Neovim's directory, it stays there
+		module.outer()
+		vim.cmd.edit(b .. "/sub/x.txt")
+		later()
+		assert_table_equals({ a, a }, { seen[4], seen[5] })
+	end)
+end)
+
+run_test("context: a relative cwd or -R does not depend on the current file", function()
+	local cmd = require("jj.cmd")
+	local context = require("jj.core.context")
+	local saved_j = cmd.j
+	local ok, err = pcall(with_two_repos, true, function(dir)
+		-- Both repositories have the directory: only the one of Neovim's is right
+		vim.fn.mkdir(dir .. "/repo-b/repo-c")
+		vim.system({ "jj", "git", "init", dir .. "/repo-a/repo-c" }):wait()
+		vim.cmd.edit(dir .. "/repo-b/sub/x.txt")
+		assert_equals(dir .. "/repo-a/repo-c", utils.resolve_scope("repo-c"))
+		-- Without a directory, `log` and `status` start like the other actions
+		assert_equals(dir .. "/repo-b", utils.resolve_scope())
+		local seen
+		cmd.j = function()
+			seen = context.cwd()
+		end
+		cmd.register_command()
+		vim.cmd("J -R repo-c st")
+		assert_equals(dir .. "/repo-a/repo-c", seen)
+	end)
+	cmd.j = saved_j
+	assert(ok, err)
+end)
+
+run_test("context: every entry point starts in the repository of the current file", function()
+	local context = require("jj.core.context")
+	local saved_ensure, saved_name = utils.ensure_jj, utils.normalize_relative_path
+	local seen
+	-- The first thing every entry point does: enough to know where it runs, without running it
+	local function spy()
+		seen = context.cwd()
+		return false
+	end
+	utils.ensure_jj, utils.normalize_relative_path = spy, spy
+	local saved_notify = utils.notify
+	utils.notify = function() end
+	local cmd_names = "j describe split resolve new edit squash diff diff_history rebase bookmark_create"
+		.. " bookmark_move bookmark_delete bookmark_track bookmark_forget undo redo abandon fetch push"
+		.. " open_pr commit tag_set tag_delete tag_push fetch_pr"
+	-- Loaded before Neovim changes directory: `package.path` is relative
+	local entries = {
+		{ require("jj.cmd"), cmd_names },
+		{ require("jj.picker"), "status file_history conflict conflict_sections" },
+		{ require("jj.annotate"), "file line" },
+		{ require("jj.browse"), "browse" },
+		{ require("jj.file"), "read_target open_target" },
+	}
+	local ok, err = pcall(with_two_repos, false, function(dir)
+		vim.cmd.edit(dir .. "/repo-b/sub/x.txt")
+		for _, entry in ipairs(entries) do
+			for name in entry[2]:gmatch("%S+") do
+				seen = nil
+				entry[1][name]({})
+				assert_equals(dir .. "/repo-b", seen, name)
+			end
+		end
+	end)
+	utils.ensure_jj, utils.normalize_relative_path = saved_ensure, saved_name
+	utils.notify = saved_notify
+	assert(ok, err)
+end)
+
+run_test("context: :J log, :Jdiff and the picker open the repository of the current file", function()
+	local terminal = require("jj.ui.terminal")
+	local context = require("jj.core.context")
+	local picker = require("jj.picker")
+	local saved_config, saved_select, saved_notify = picker.config, vim.ui.select, utils.notify
+	local notes = {}
+	utils.notify = function(msg)
+		table.insert(notes, msg)
+	end
+	require("jj.diff.native")
+	require("jj.cmd").register_command()
+	require("jj.diff").register_command()
+	local ok, err = pcall(with_two_repos, true, function(dir)
+		local b = dir .. "/repo-b"
+		local function log_shows(text)
+			return vim.wait(5000, function()
+				local lines = vim.api.nvim_buf_get_lines(terminal.state.buf, 0, -1, false)
+				return table.concat(lines, "\n"):find(text, 1, true) ~= nil
+			end, 20)
+		end
+		vim.cmd.edit(b .. "/sub/x.txt")
+		vim.cmd("J log")
+		assert_equals(true, log_shows("commit of repo-b"))
+		assert_equals(b, context.of_buffer(terminal.state.buf))
+		terminal.close_terminal_buffer()
+
+		vim.cmd.edit(b .. "/sub/x.txt")
+		vim.api.nvim_buf_set_lines(0, 0, -1, false, { "changed" })
+		vim.cmd("silent write")
+		vim.cmd("Jdiff")
+		assert_table_equals({}, notes)
+		assert_table_equals({ "repo-b" }, vim.api.nvim_buf_get_lines(0, 0, -1, false))
+		-- The revision side belongs to that repository too
+		assert_equals(b, context.start())
+		vim.cmd("bwipeout!")
+		vim.wait(50)
+
+		local items
+		picker.config = { snacks = false }
+		vim.ui.select = function(list)
+			items = list
+		end
+		vim.cmd.edit(b .. "/sub/x.txt")
+		picker.status()
+		assert_equals("sub/x.txt", items[1].file)
+
+		-- From a file of Neovim's repository, back to that one
+		vim.cmd.edit(dir .. "/repo-a/sub/x.txt")
+		vim.cmd("J log")
+		assert_equals(true, log_shows("commit of repo-a"))
+		terminal.close_terminal_buffer()
+	end)
+	picker.config, vim.ui.select, utils.notify = saved_config, saved_select, saved_notify
+	assert(ok, err)
+end)
+
+run_test("log: cwd shows the log of another repository and refreshes keep it", function()
+	local context = require("jj.core.context")
+	local log = require("jj.cmd.log")
+	local terminal = require("jj.ui.terminal")
+	local outer = vim.fs.normalize(vim.fn.tempname())
+	vim.fn.mkdir(outer .. "/inner repo", "p")
+	vim.fn.mkdir(outer .. "/plain", "p")
+	-- Neovim reports its directory as a real path (/private/var on macOS)
+	outer = vim.fs.normalize(vim.uv.fs_realpath(outer) --[[@as string]])
+	vim.system({ "jj", "git", "init", outer }):wait()
+	vim.system({ "jj", "git", "init", outer .. "/inner repo" }):wait()
+	local saved = {
+		run = terminal.run,
+		is_open = terminal.is_log_buffer_open,
+		notify = utils.notify,
+		cwd = vim.uv.cwd(),
+	}
+	local runs, notes = {}, {}
+	local saved_buf = terminal.state.buf
+	terminal.state.buf = vim.api.nvim_create_buf(false, true)
+	terminal.run = function(cmd)
+		table.insert(runs, { cmd = cmd, cwd = context.cwd() })
+	end
+	terminal.is_log_buffer_open = function()
+		return #runs > 0
+	end
+	utils.notify = function(msg)
+		table.insert(notes, msg)
+	end
+	local ok, err = pcall(function()
+		vim.cmd.cd(vim.fn.fnameescape(outer))
+		log.log({ cwd = "inner repo", revisions = "all()" })
+		assert_equals(outer .. "/inner repo", runs[1].cwd)
+		-- Neovim's directory moves on: the refresh stays on the inner repository and its revset
+		vim.cmd.cd(vim.fn.fnameescape(outer .. "/plain"))
+		log.refresh()
+		assert_equals(outer .. "/inner repo", runs[2].cwd)
+		assert_equals("all()", runs[2].cmd[#runs[2].cmd])
+		-- A fresh log without cwd shows the repository of Neovim's directory
+		log.log()
+		assert_equals(outer, runs[3].cwd)
+		-- Wrong directories are reported and leave the log alone
+		log.log({ cwd = outer .. "/missing" })
+		vim.fn.writefile({}, outer .. "/file")
+		log.log({ cwd = outer .. "/file" })
+		local tmp = vim.fs.normalize(vim.fn.tempname())
+		vim.fn.mkdir(tmp, "p")
+		log.log({ cwd = tmp })
+		assert_equals(3, #runs)
+		assert_equals(true, notes[1]:find("does not exist", 1, true) ~= nil)
+		assert_equals(true, notes[2]:find("Not a directory", 1, true) ~= nil)
+		assert_equals(true, notes[3]:find("Not in a jj repository", 1, true) ~= nil)
+		-- The log still refreshes the repository it showed
+		log.refresh()
+		assert_equals(outer, runs[4].cwd)
+	end)
+	terminal.run = saved.run
+	terminal.is_log_buffer_open = saved.is_open
+	terminal.state.buf = saved_buf
+	utils.notify = saved.notify
+	vim.cmd.cd(vim.fn.fnameescape(saved.cwd))
+	vim.fn.delete(outer, "rf")
+	if not ok then
+		error(err)
+	end
+end)
+
+run_test("file: jj:// buffers write into the repository they were read from", function()
+	local context = require("jj.core.context")
+	local file = require("jj.file")
+	local repo = vim.fs.normalize(vim.uv.fs_realpath(vim.fn.tempname()) or vim.fn.tempname())
+	vim.fn.mkdir(repo, "p")
+	repo = vim.fs.normalize(vim.uv.fs_realpath(repo) --[[@as string]])
+	vim.system({ "jj", "git", "init", repo }):wait()
+	vim.fn.writefile({ "one" }, repo .. "/a.txt")
+	vim.system({ "jj", "commit", "-m", "add a" }, { cwd = repo }):wait()
+	local saved_notify = utils.notify
+	utils.notify = function() end
+	local ok, err = pcall(function()
+		context.with(repo, file.open_target, { rev = "@-", path = "a.txt", split = "current" })
+		local buf = vim.api.nvim_get_current_buf()
+		assert_equals(repo, context.of_buffer(buf))
+		vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "two" })
+		-- Written while another buffer is current, outside any scope (like `:wa` can)
+		vim.cmd("new")
+		local write = vim.api.nvim_get_autocmds({ event = "BufWriteCmd", buffer = buf })[1].callback
+		write()
+		local out = vim.system({ "jj", "file", "show", "-r", "@-", "a.txt" }, { cwd = repo, text = true }):wait()
+		assert_equals("two\n", out.stdout)
+		vim.api.nvim_buf_delete(buf, { force = true })
+	end)
+	utils.notify = saved_notify
+	vim.fn.delete(repo, "rf")
+	if not ok then
+		error(err)
+	end
+end)
+
+run_test("args.take_repository takes -R or --repository, wherever it is", function()
+	local take = jj_args.take_repository
+	local function check(input, args, dir)
+		local got_args, got_dir = take(input)
+		assert_table_equals(args, got_args, vim.inspect(input))
+		assert_equals(dir, got_dir, vim.inspect(input))
+	end
+	check({ "-R", "../other", "log" }, { "log" }, "../other")
+	check({ "--repository", "a b", "st" }, { "st" }, "a b")
+	check({ "-R../other", "log", "-r", "@" }, { "log", "-r", "@" }, "../other")
+	check({ "--repository=x" }, {}, "x")
+	check({ "log", "-R", "x" }, { "log" }, "x")
+	check({ "log", "-r", "@", "-Rx", "--limit", "3" }, { "log", "-r", "@", "--limit", "3" }, "x")
+	check({ "log", "--repository=x", "a.txt" }, { "log", "a.txt" }, "x")
+	-- `-r` is a revision, and what follows `--` is not a flag
+	check({ "log", "-r", "R" }, { "log", "-r", "R" }, nil)
+	check({ "log", "--", "-R", "x" }, { "log", "--", "-R", "x" }, nil)
+	check({ "log", "-R" }, { "log", "-R" }, nil)
+	check({ "-R" }, { "-R" }, nil)
+	check({}, {}, nil)
+end)
+
+run_test(":J -R runs the command in that repository", function()
+	local context = require("jj.core.context")
+	local cmd = require("jj.cmd")
+	local repo = vim.fs.normalize(vim.uv.fs_realpath(vim.fn.tempname()) or vim.fn.tempname())
+	vim.fn.mkdir(repo .. "/with space", "p")
+	repo = vim.fs.normalize(vim.uv.fs_realpath(repo) --[[@as string]])
+	vim.system({ "jj", "git", "init", repo .. "/with space" }):wait()
+	local saved_j = cmd.j
+	local seen
+	cmd.j = function(args)
+		seen = { args = args, cwd = context.cwd() }
+	end
+	local ok, err = pcall(function()
+		cmd.register_command()
+		vim.cmd("J -R " .. vim.fn.fnameescape(repo .. "/with space") .. " log -r @")
+		assert_table_equals({ "log", "-r", "@" }, seen.args)
+		assert_equals(repo .. "/with space", seen.cwd)
+		vim.cmd("J log -R " .. vim.fn.fnameescape(repo .. "/with space") .. " -r @")
+		assert_table_equals({ "log", "-r", "@" }, seen.args)
+		assert_equals(repo .. "/with space", seen.cwd)
+	end)
+	cmd.j = saved_j
+	vim.fn.delete(repo, "rf")
 	if not ok then
 		error(err)
 	end

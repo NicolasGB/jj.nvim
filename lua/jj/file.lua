@@ -3,6 +3,7 @@ local M = {}
 
 local runner = require("jj.core.runner")
 local buffer = require("jj.core.buffer")
+local context = require("jj.core.context")
 local utils = require("jj.utils")
 local parser = require("jj.core.parser")
 local jj_args = require("jj.core.args")
@@ -434,7 +435,8 @@ local function setup_revision_buffer(buf, change_id, path)
 		vim.api.nvim_create_autocmd("BufWriteCmd", {
 			buffer = buf,
 			callback = function()
-				write_revision_file(buf, change_id, path, vim.v.cmdbang == 1)
+				-- `:wa` writes it from another buffer: write into the repository it was read from
+				context.with(context.of_buffer(buf), write_revision_file, buf, change_id, path, vim.v.cmdbang == 1)
 			end,
 		})
 		vim.b[buf].jj_write_bound = true
@@ -476,6 +478,8 @@ function M.open_target(opts)
 	vim.bo[buf].modifiable = not utils.is_change_immutable(change_id)
 end
 
+context.entry_points(M, { "read_target", "open_target" })
+
 --- Complete `<rev>:<file>` arguments for file commands.
 --- @param arglead string
 --- @return string[]
@@ -492,7 +496,8 @@ local function complete_target(arglead)
 		"-r",
 		rev,
 	}
-	local out, ok = runner.execute(cmd, nil, nil, true)
+	-- The files of the repository the command will run in
+	local out, ok = context.with(context.start(), runner.execute, cmd, nil, nil, true)
 	if not ok or not out then
 		return {}
 	end
@@ -523,13 +528,16 @@ function M.register_command()
 			if not change_id or not path then
 				return
 			end
+			-- A reload keeps the buffer's scope. A name opened again after its buffer was wiped
+			-- has none left: it takes the current one (`jj.core.context`).
+			local buf = vim.api.nvim_get_current_buf()
+			context.stamp(buf, context.cwd())
 			-- Keep reloads of an added-file diff buffer empty rather than erroring.
 			local lines, had_eol, ok_read, used_enc, absent = get_file_content(change_id, path)
 			if not ok_read and not absent then
 				utils.notify(string.format("Could not read `%s` from `%s`", path, change_id), vim.log.levels.ERROR)
 				return
 			end
-			local buf = vim.api.nvim_get_current_buf()
 			setup_revision_buffer(buf, change_id, path)
 			M.set_buf_encoding(buf, used_enc)
 			vim.bo[buf].modifiable = true
