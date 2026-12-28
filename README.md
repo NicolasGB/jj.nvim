@@ -67,7 +67,7 @@ require("jj.cmd").log({ cwd = "~/notes" }) -- any directory inside the repositor
 require("jj.cmd").status({ cwd = "~/notes" })
 ```
 
-`:J -R ~/notes log` does the same from the command line (`-R` must come first). Once open, the log keeps its repository for all its actions, even if Neovim's directory changes.
+`:J -R ~/notes log` does the same from the command line. Once open, the log keeps its repository for all its actions, even if Neovim's directory changes.
 
 Read the [quick start](https://jj.nicolasgb.com/guide/quick-start) for the full tour.
 

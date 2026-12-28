@@ -51,14 +51,14 @@ The new revset only lasts until the next time you open the log from scratch (`:J
 
 ### Open the log of another repository
 
-From a file of another repository, `:J log` opens the log of that repository. To open a repository without opening one of its files first, such as a vendored dependency, or a dotfiles or notes repository you want to reach from anywhere with a keymap, run `:J` with `-R` and a directory first:
+From a file of another repository, `:J log` opens the log of that repository. To open a repository without opening one of its files first, such as a vendored dependency, or a dotfiles or notes repository you want to reach from anywhere with a keymap, run `:J` with `-R` and a directory:
 
 ```vim
 :J -R ~/notes log
 :J -R ../vendor/lib status
 ```
 
-The directory can be absolute or relative to the current directory, and any directory inside the repository works, not only its root. The whole command runs in that repository, the interactive log and status included. `-R` must come first: in `:J log -R x` the flag is passed to jj unchanged. See [Commands](../reference/commands#j-in-another-repository).
+The directory can be absolute or relative to the current directory, and any directory inside the repository works, not only its root. The whole command runs in that repository, the interactive log and status included. `-R` can be anywhere in the command: `:J log -R ~/notes` does the same. See [Commands](../reference/commands#j-in-another-repository).
 
 A path that does not exist, is not a directory or is not inside a jj repository shows an error and leaves an open log as it is. From Lua, see [Lua API](#lua-api).
 

@@ -9,22 +9,27 @@ function M.fileset(path)
 	return string.format('"%s"', path:gsub("\\", "\\\\"):gsub('"', '\\"'))
 end
 
---- Take a leading `-R <dir>` / `--repository <dir>` (or `-R<dir>`, `--repository=<dir>`) out of
---- `:J` arguments: jj's global flag to run in another repository.
+--- Take `-R <dir>` / `--repository <dir>` (or `-R<dir>`, `--repository=<dir>`) out of `:J`
+--- arguments: jj's global flag to run in another repository. Like jj, accepts it anywhere before
+--- a `--`. Left to jj, the command would run there but not what follows it, such as the keymaps
+--- of the log.
 ---@param args string[]
 ---@return string[] args The arguments without the flag
 ---@return string|nil dir The directory it named
 function M.take_repository(args)
-	local first = args[1]
-	if first == "-R" or first == "--repository" then
-		if args[2] == nil then
-			return args, nil
+	for i, arg in ipairs(args) do
+		if arg == "--" then
+			break
 		end
-		return vim.list_slice(args, 3), args[2]
-	end
-	local dir = first and (first:match("^%-R(.+)$") or first:match("^%-%-repository=(.+)$"))
-	if dir then
-		return vim.list_slice(args, 2), dir
+		local dir, count
+		if arg == "-R" or arg == "--repository" then
+			dir, count = args[i + 1], 2
+		else
+			dir, count = arg:match("^%-R(.+)$") or arg:match("^%-%-repository=(.+)$"), 1
+		end
+		if dir then
+			return vim.list_extend(vim.list_slice(args, 1, i - 1), args, i + count), dir
+		end
 	end
 	return args, nil
 end

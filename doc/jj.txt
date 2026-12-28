@@ -23,8 +23,8 @@ COMMANDS                                        *jj-commands*
 :J -R {dir} {args}      Run the whole command in the jj repository containing
                         {dir}, without changing Neovim's directory. Also
                         --repository {dir}, -R{dir} and --repository={dir}.
-                        Only read when it comes first: `:J log -R x` is passed
-                        to jj unchanged. See |jj-log-cwd|.
+                        Can be anywhere in the command, before a `--`.
+                        See |jj-log-cwd|.
 
                                                 *:J_describe*
 :J desc[ribe]           Set change descriptions with a Git-style commit message editor

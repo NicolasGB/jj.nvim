@@ -37,14 +37,17 @@ This is decided once, when the command starts: its prompts and views stay in tha
 
 ### `:J` in another repository
 
-`-R <dir>` (also `--repository <dir>`, `-R<dir>` and `--repository=<dir>`) as the first argument runs the whole command in that repository, the interactive log and status and their actions included. Neovim's directory does not change.
+`-R <dir>` (also `--repository <dir>`, `-R<dir>` and `--repository=<dir>`) runs the whole command in that repository, the interactive log and status and their actions included. Neovim's directory does not change.
 
 ```vim
 :J -R ~/notes log
 :J --repository=../vendor/lib status
 ```
 
-Any directory inside the repository works, unlike jj's own `-R`. A relative path is resolved from Neovim's directory, not from the repository of the current file; in a jj.nvim buffer, from the directory it was opened in. It is only read when it comes first: `:J log -R x` is passed to jj unchanged. A missing path, a file, or a directory outside a jj repository shows an error.
+- `<dir>` can be any directory inside the repository, not only its root.
+- A relative `<dir>` starts from Neovim's directory, even when the current file is in another repository. In a jj.nvim buffer, such as the log, it starts from the root of that buffer's repository.
+- The flag can be anywhere in the command: `:J log -R ~/notes` works too. Everything after a `--` is left as it is.
+- If `<dir>` does not exist, is not a directory or is not in a jj repository, an error is shown and the command does not run.
 
 ### `:J` with no arguments
 
